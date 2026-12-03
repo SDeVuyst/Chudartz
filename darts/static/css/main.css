@@ -556,9 +556,11 @@ h6 {
 }
 
 .footer .copyright {
-  padding-top: 25px;
-  padding-bottom: 25px;
-  background-color: color-mix(in srgb, var(--default-color), transparent 95%);
+  padding-top: 20px;
+  padding-bottom: 0;
+  border-top: 1px solid color-mix(in srgb, var(--default-color), transparent 85%);
+  color: color-mix(in srgb, var(--default-color), transparent 30%);
+  font-size: 13px;
 }
 
 .footer .copyright p {

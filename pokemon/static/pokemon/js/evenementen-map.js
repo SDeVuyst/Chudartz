@@ -111,12 +111,39 @@
   });
 
   var flanders = L.latLngBounds([50.68, 2.54], [51.51, 5.92]);
-  if (markers.length === 1) {
-    map.setView(markers[0].getLatLng(), 12);
-  } else if (markers.length > 1) {
-    map.fitBounds(L.featureGroup(markers).getBounds(), { padding: [36, 36], maxZoom: 12 });
-  } else {
-    map.fitBounds(flanders);
+  function fitPins() {
+    map.invalidateSize();
+    if (markers.length === 1) {
+      map.setView(markers[0].getLatLng(), 12);
+    } else if (markers.length > 1) {
+      map.fitBounds(L.featureGroup(markers).getBounds(), { padding: [36, 36], maxZoom: 12 });
+    } else {
+      map.fitBounds(flanders);
+    }
+  }
+  fitPins();
+
+  // The map starts hidden; Leaflet can't measure it until the panel opens.
+  var toggle = document.querySelector(".event-map__toggle");
+  var panel = document.getElementById("event-map-panel");
+  if (toggle && panel) {
+    toggle.addEventListener("click", function () {
+      var open = !panel.classList.contains("is-open");
+      toggle.setAttribute("aria-expanded", String(open));
+      if (open) {
+        panel.hidden = false;
+        fitPins(); // canvas has a fixed height, so Leaflet can measure it while the row still animates
+        void panel.offsetHeight; // commit the closed state so the transition runs
+        panel.classList.add("is-open");
+      } else {
+        panel.classList.remove("is-open");
+      }
+    });
+    panel.addEventListener("transitionend", function (e) {
+      if (e.target === panel && e.propertyName === "opacity" && !panel.classList.contains("is-open")) {
+        panel.hidden = true;
+      }
+    });
   }
 
   if (!wrap || !button) return;

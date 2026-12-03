@@ -5865,6 +5865,73 @@ msgstr ""
 "VAT and company formalities). ChudartZ Collectibles cannot be held liable "
 "for this in any way."
 
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid ""
+"Ontmoet andere verzamelaars, ruil bijzondere items en ontdek unieke "
+"collectibles op onze beurzen."
+msgstr ""
+"Meet fellow collectors, trade special items and discover unique collectibles "
+"at our fairs."
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Zoek op naam of locatie"
+msgstr "Search by name or location"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Zoek evenementen"
+msgstr "Search events"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Status"
+msgstr "Status"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Alle"
+msgstr "All"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Aankomend"
+msgstr "Upcoming"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Voorbij"
+msgstr "Past"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Alle locaties"
+msgstr "All locations"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Wat zoek je?"
+msgstr "What are you looking for?"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Zoeken"
+msgstr "Search"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Wis filters"
+msgstr "Clear filters"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Bekijk op de kaart"
+msgstr "View on the map"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Geen evenementen gevonden"
+msgstr "No events found"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Probeer een andere zoekterm of filter."
+msgstr "Try a different search term or filter."
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+#, python-format
+msgid "%(counter)s evenement"
+msgid_plural "%(counter)s evenementen"
+msgstr[0] "%(counter)s event"
+msgstr[1] "%(counter)s events"
+
 #~ msgid ""
 #~ "\n"
 #~ "                Bij ChudartZ weten we dat geweldige prestaties op de dartbaan niet alleen afhangen van individuele vaardigheden, maar vooral van de kracht van een hecht team. Daarom organiseren wij ook teambuilding-evenementen.\n"

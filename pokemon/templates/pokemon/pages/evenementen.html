@@ -30,28 +30,99 @@ ChudartZ Collectibles | Evenementen
 
   <main class="main">
     {% trans "Evenementen" as page_name %}
-    {% trans "Bij onze evenementen draait alles om het omarmen van de verzamelcultuur. Ontmoet andere liefhebbers, ruil bijzondere items en ontdek unieke collectibles die je nergens anders vindt. Sluit je aan bij onze community die jouw passie voor verzamelen deelt!" as page_description %}
-    {% include 'blocks/page-title.html' with name=page_name description=page_description background="true" %}
+    {% include 'blocks/page-title.html' with name=page_name breadcrumbs_only="true" %}
 
-    <section class="event-map section">
+    <section class="event-intro section">
       <div class="container">
-        <div class="event-map__frame">
-          <div
-            id="event-map"
-            class="event-map__canvas"
-            role="region"
-            aria-label="{% trans 'Kaart van Vlaanderen' %}"
-            data-more="{% trans 'Meer info' %}">
+        <div class="event-intro__head">
+          <div class="event-intro__text">
+            <h1>{{ page_name }}</h1>
+            <p>{% trans "Ontmoet andere verzamelaars, ruil bijzondere items en ontdek unieke collectibles op onze beurzen." %}</p>
           </div>
-          {{ map_pins|json_script:"event-map-pins" }}
-          <button type="button"
-                  class="event-map__fullscreen"
-                  data-label-enter="{% trans 'Volledig scherm' %}"
-                  data-label-exit="{% trans 'Volledig scherm sluiten' %}"
-                  aria-label="{% trans 'Volledig scherm' %}">
-            <i class="bi bi-fullscreen" aria-hidden="true"></i>
+          {% if map_pins %}
+          <button type="button" class="event-map__toggle" aria-expanded="false" aria-controls="event-map-panel">
+            <i class="bi bi-map" aria-hidden="true"></i> {% trans "Bekijk op de kaart" %}
           </button>
+          {% endif %}
         </div>
+
+        {% if map_pins %}
+        <div id="event-map-panel" class="event-map" hidden>
+          <div class="event-map__frame">
+            <div
+              id="event-map"
+              class="event-map__canvas"
+              role="region"
+              aria-label="{% trans 'Kaart van Vlaanderen' %}"
+              data-more="{% trans 'Meer info' %}">
+            </div>
+            {{ map_pins|json_script:"event-map-pins" }}
+            <button type="button"
+                    class="event-map__fullscreen"
+                    data-label-enter="{% trans 'Volledig scherm' %}"
+                    data-label-exit="{% trans 'Volledig scherm sluiten' %}"
+                    aria-label="{% trans 'Volledig scherm' %}">
+              <i class="bi bi-fullscreen" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+        {% endif %}
+
+        <form class="event-filters" method="get" action="{% url 'evenementen' %}" role="search">
+          <div class="event-filters__search">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input type="search" name="q" value="{{ filter_zoek }}"
+                   placeholder="{% trans 'Zoek op naam of locatie' %}"
+                   aria-label="{% trans 'Zoek evenementen' %}">
+          </div>
+
+          <div class="event-filters__status" role="radiogroup" aria-label="{% trans 'Status' %}">
+            <label><input type="radio" name="status" value="" {% if not filter_status %}checked{% endif %}><span>{% trans "Alle" %}</span></label>
+            <label><input type="radio" name="status" value="aankomend" {% if filter_status == "aankomend" %}checked{% endif %}><span>{% trans "Aankomend" %}</span></label>
+            <label><input type="radio" name="status" value="voorbij" {% if filter_status == "voorbij" %}checked{% endif %}><span>{% trans "Voorbij" %}</span></label>
+          </div>
+
+          {% if alle_locaties|length > 1 %}
+          <select name="locatie" class="event-filters__select" aria-label="{% trans 'Locatie' %}">
+            <option value="">{% trans "Alle locaties" %}</option>
+            {% for loc in alle_locaties %}
+              <option value="{{ loc }}" {% if loc == filter_locatie %}selected{% endif %}>{{ loc }}</option>
+            {% endfor %}
+          </select>
+          {% endif %}
+
+          {% if alle_aanbod %}
+          <details class="event-filters__aanbod"{% if filter_aanbod %} data-actief{% endif %}>
+            <summary class="event-filters__select">
+              <span>{% trans "Wat zoek je?" %}</span>
+              {% if filter_aanbod %}<span class="event-filters__badge">{{ filter_aanbod|length }}</span>{% endif %}
+              <i class="bi bi-chevron-down" aria-hidden="true"></i>
+            </summary>
+            <div class="event-filters__panel">
+              <fieldset>
+                <legend class="visually-hidden">{% trans "Wat zoek je?" %}</legend>
+                {% for item in alle_aanbod %}
+                <label class="event-filters__option">
+                  <input type="checkbox" name="aanbod" value="{{ item.pk }}" {% if item.pk|stringformat:"s" in filter_aanbod %}checked{% endif %}>
+                  {% if item.icoon %}<img src="{{ item.icoon.url }}" alt="" width="42" height="28" loading="lazy">{% endif %}
+                  <span>{{ item.naam }}</span>
+                </label>
+                {% endfor %}
+              </fieldset>
+            </div>
+          </details>
+          {% endif %}
+
+          <button type="submit" class="event-filters__submit">{% trans "Zoeken" %}</button>
+        </form>
+
+        <div class="event-filters__meta">
+          <span>{% blocktrans count counter=aantal_resultaten %}{{ counter }} evenement{% plural %}{{ counter }} evenementen{% endblocktrans %}</span>
+          {% if filter_actief %}
+            <a href="{% url 'evenementen' %}"><i class="bi bi-x-circle" aria-hidden="true"></i> {% trans "Wis filters" %}</a>
+          {% endif %}
+        </div>
+
       </div>
     </section>
 
@@ -60,12 +131,9 @@ ChudartZ Collectibles | Evenementen
 
         {% if evenementen %}
           {% if aankomende_evenementen %}
-            <div class="section-title event-board__title" id="events-upcoming">
-              <h2>{% trans "Aankomende Evenementen" %}</h2>
-            </div>
             <div class="row gy-4">
               {% for evenement in aankomende_evenementen %}
-                <div class="col-lg-4" id="event-{{ evenement.pk }}">
+                <div class="col-md-6 col-lg-4" id="event-{{ evenement.pk }}">
                   {% include 'pokemon/blocks/toernooi-card.html' with evenement=evenement lg="true" %}
                 </div>
               {% endfor %}
@@ -73,17 +141,25 @@ ChudartZ Collectibles | Evenementen
           {% endif %}
 
           {% if voorbije_evenementen %}
-            <div class="section-title event-board__title{% if aankomende_evenementen %} event-board__title--past{% endif %}" id="events-past">
+            {% if aankomende_evenementen %}
+            <div class="section-title event-board__title event-board__title--past" id="events-past">
               <h2>{% trans "Voorbije Evenementen" %}</h2>
             </div>
+            {% endif %}
             <div class="row gy-4">
               {% for evenement in voorbije_evenementen %}
-                <div class="col-lg-4" id="event-{{ evenement.pk }}">
+                <div class="col-md-6 col-lg-4" id="event-{{ evenement.pk }}">
                   {% include 'pokemon/blocks/toernooi-card.html' with evenement=evenement lg="true" %}
                 </div>
               {% endfor %}
             </div>
           {% endif %}
+        {% elif filter_actief %}
+          <div class="event-board__empty">
+            <h2>{% trans 'Geen evenementen gevonden' %}</h2>
+            <p>{% trans 'Probeer een andere zoekterm of filter.' %}</p>
+            <a href="{% url 'evenementen' %}" class="btn btn-get-started">{% trans "Wis filters" %}</a>
+          </div>
         {% else %}
           <div class="justify-content-center text-center">
             <h2>{% trans 'Er zijn nog geen evenementen beschikbaar!'%}</h2>
@@ -93,7 +169,7 @@ ChudartZ Collectibles | Evenementen
       </div>
     </section>
 
-    {% include 'blocks/pagination.html' with enable_pagination=enable_pagination page_obj=evenementen pagination_url_name="evenementen" %}
+    {% include 'blocks/pagination.html' with enable_pagination=enable_pagination page_obj=evenementen pagination_url_name="evenementen" pagination_query=pagination_query %}
 
   </main>
 
@@ -101,6 +177,35 @@ ChudartZ Collectibles | Evenementen
 
   <script src="{% static 'pokemon/vendor/leaflet/leaflet.js' %}"></script>
   <script src="{% static 'pokemon/js/evenementen-map.js' %}"></script>
+  <script>
+    var aanbodMenu = document.querySelector('.event-filters__aanbod');
+    if (aanbodMenu) {
+      document.addEventListener('click', function (e) {
+        if (aanbodMenu.open && !aanbodMenu.contains(e.target)) aanbodMenu.open = false;
+      });
+    }
+
+    var statusGroup = document.querySelector('.event-filters__status');
+    if (statusGroup) {
+      var movePill = function () {
+        var checked = statusGroup.querySelector('input:checked');
+        if (!checked) return;
+        statusGroup.style.setProperty('--pill-x', checked.parentNode.offsetLeft + 'px');
+        statusGroup.style.setProperty('--pill-w', checked.parentNode.offsetWidth + 'px');
+      };
+      // First placement without animation, then slide on every change.
+      statusGroup.classList.add('no-anim', 'is-sliding');
+      movePill();
+      requestAnimationFrame(function () { statusGroup.classList.remove('no-anim'); });
+      statusGroup.addEventListener('change', movePill);
+      window.addEventListener('resize', function () {
+        statusGroup.classList.add('no-anim');
+        movePill();
+        requestAnimationFrame(function () { statusGroup.classList.remove('no-anim'); });
+      });
+      document.fonts && document.fonts.ready.then(movePill);
+    }
+  </script>
 
 </body>
 {% endblock %}

@@ -49,6 +49,13 @@
     }
   }
 
+  // mirror the logo's 10px left margin on the right side
+  @media (min-width: 1200px) {
+    > .container-fluid {
+      padding-right: calc(var(--bs-gutter-x, 1.5rem) * .5 + 10px);
+    }
+  }
+
   @media (max-width: 1200px) {
     .logo {
       order: 1;

@@ -6060,6 +6060,73 @@ msgstr "La facture suivra après le paiement."
 msgid "Factuur gewenst"
 msgstr "Facture souhaitée"
 
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid ""
+"Ontmoet andere verzamelaars, ruil bijzondere items en ontdek unieke "
+"collectibles op onze beurzen."
+msgstr ""
+"Rencontrez d'autres collectionneurs, échangez des objets uniques et découvrez"
+" des collectibles rares lors de nos salons."
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Zoek op naam of locatie"
+msgstr "Rechercher par nom ou lieu"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Zoek evenementen"
+msgstr "Rechercher des événements"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Status"
+msgstr "Statut"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Alle"
+msgstr "Tous"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Aankomend"
+msgstr "À venir"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Voorbij"
+msgstr "Passés"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Alle locaties"
+msgstr "Tous les lieux"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Wat zoek je?"
+msgstr "Que recherchez-vous ?"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Zoeken"
+msgstr "Rechercher"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Wis filters"
+msgstr "Effacer les filtres"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Bekijk op de kaart"
+msgstr "Voir sur la carte"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Geen evenementen gevonden"
+msgstr "Aucun événement trouvé"
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+msgid "Probeer een andere zoekterm of filter."
+msgstr "Essayez un autre terme de recherche ou filtre."
+
+#: pokemon/templates/pokemon/pages/evenementen.html
+#, python-format
+msgid "%(counter)s evenement"
+msgid_plural "%(counter)s evenementen"
+msgstr[0] "%(counter)s événement"
+msgstr[1] "%(counter)s événements"
+
 #~ msgid ""
 #~ "\n"
 #~ "                Bij ChudartZ weten we dat geweldige prestaties op de dartbaan niet alleen afhangen van individuele vaardigheden, maar vooral van de kracht van een hecht team. Daarom organiseren wij ook teambuilding-evenementen.\n"

@@ -9,7 +9,7 @@ from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
-from django.db.models import Case, DateTimeField, F, IntegerField, Value, When
+from django.db.models import Case, Count, DateTimeField, F, IntegerField, Q, Value, When
 from django.http import (BadHeaderError, HttpResponse, HttpResponseBadRequest,
                          HttpResponseNotFound, JsonResponse)
 from django.shortcuts import get_object_or_404, redirect
@@ -31,7 +31,9 @@ from pokemon.forms import (
     build_standhouder_vragen_form,
 )
 from pokemon.models import (
+    AanbodItem,
     Evenement,
+    EvenementAanbod,
     EvenementFoto,
     GateDevice,
     IndexFoto,
@@ -229,14 +231,12 @@ def _evenement_datum_label(evenement):
     return f"{start} - {einde}"
 
 
-def _evenement_kaart_pins():
-    """Pins for published events that have not ended yet."""
+def _evenement_kaart_pins(evenementen):
+    """Pins for the given events that have coordinates."""
     pins = []
-    evenementen = Evenement.objects.filter(
-        toon_op_site=True,
+    evenementen = evenementen.filter(
         latitude__isnull=False,
         longitude__isnull=False,
-        einde_datum__gte=timezone.now(),
     ).order_by("start_datum")
     for evenement in evenementen:
         pins.append({
@@ -277,6 +277,44 @@ def evenementen(request):
         "pk",
     )
 
+    alle_locaties = list(
+        Evenement.objects.filter(toon_op_site=True)
+        .order_by("locatie_kort").values_list("locatie_kort", flat=True).distinct()
+    )
+    zoek = request.GET.get("q", "").strip()
+    status = request.GET.get("status", "")
+    locatie = request.GET.get("locatie", "")
+    if zoek:
+        evenementen_qs = evenementen_qs.filter(
+            Q(titel__icontains=zoek) | Q(locatie_kort__icontains=zoek) | Q(locatie_lang__icontains=zoek)
+        )
+    if status == "aankomend":
+        evenementen_qs = evenementen_qs.filter(einde_datum__gte=now)
+    elif status == "voorbij":
+        evenementen_qs = evenementen_qs.filter(einde_datum__lt=now)
+    else:
+        status = ""
+    if locatie in alle_locaties:
+        evenementen_qs = evenementen_qs.filter(locatie_kort=locatie)
+    else:
+        locatie = ""
+    # Most popular first: items linked to the most visible events, ties in reverse alphabetical order.
+    alle_aanbod = list(
+        AanbodItem.objects.filter(actief=True)
+        .annotate(aantal_evenementen=Count(
+            "evenement_links", filter=Q(evenement_links__evenement__toon_op_site=True)
+        ))
+        .filter(aantal_evenementen__gt=0)
+        .order_by("-aantal_evenementen", "-naam")
+    )
+    geldige_aanbod = {str(item.pk) for item in alle_aanbod}
+    aanbod = [a for a in request.GET.getlist("aanbod") if a in geldige_aanbod]
+    if aanbod:
+        # Events with any of the chosen items; events without aanbod filled in can't match.
+        evenementen_qs = evenementen_qs.filter(
+            pk__in=EvenementAanbod.objects.filter(item_id__in=aanbod).values("evenement_id")
+        )
+
     paginator = Paginator(evenementen_qs, 12)
     page_number = request.GET.get("page", 1)
     page_obj = paginator.get_page(page_number)
@@ -287,7 +325,20 @@ def evenementen(request):
     context["aankomende_evenementen"] = [e for e in page_events if not e.is_voorbij]
     context["voorbije_evenementen"] = [e for e in page_events if e.is_voorbij]
     context["enable_pagination"] = paginator.num_pages > 1
-    context["map_pins"] = _evenement_kaart_pins()
+    filters = request.GET.copy()
+    filters.pop("page", None)
+    context["pagination_query"] = filters.urlencode()
+    context["filter_zoek"] = zoek
+    context["filter_status"] = status
+    context["filter_locatie"] = locatie
+    context["filter_aanbod"] = aanbod
+    context["filter_actief"] = bool(zoek or status or locatie or aanbod)
+    context["alle_aanbod"] = alle_aanbod
+    context["alle_locaties"] = alle_locaties
+    context["aantal_resultaten"] = paginator.count
+    # The map follows the filters, but only shows past events when asked for.
+    kaart_qs = evenementen_qs if status == "voorbij" else evenementen_qs.filter(einde_datum__gte=now)
+    context["map_pins"] = _evenement_kaart_pins(kaart_qs)
 
     return TemplateResponse(request, "pokemon/pages/evenementen.html", context)
 
