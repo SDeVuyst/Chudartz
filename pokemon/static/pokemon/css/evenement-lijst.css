@@ -1,5 +1,5 @@
 /* Kaartenoverzicht van evenementen in de admin (change_list). */
-.change-list {
+.change-list, .dn-pagina {
   --ev-surface: #ffffff;
   --ev-border: rgb(229 231 235);
   --ev-text: rgb(17 24 39);
@@ -13,7 +13,7 @@
   --ev-red-soft: rgb(254 226 226);
   --ev-shadow: rgb(15 23 42 / .08);
 }
-.dark .change-list {
+.dark .change-list, .dark .dn-pagina {
   --ev-surface: rgb(31 41 55 / .45);
   --ev-border: rgb(55 65 81 / .8);
   --ev-text: rgb(243 244 246);

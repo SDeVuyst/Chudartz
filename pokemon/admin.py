@@ -7,14 +7,18 @@ from django.contrib.admin.utils import unquote
 from django import forms
 from django.forms.models import BaseInlineFormSet
 from django.core.paginator import Paginator
-from django.db.models import Count, Q
-from django.http import HttpResponse, JsonResponse, QueryDict
+from django.db.models import Count, F, Q, Subquery
+from django.core.exceptions import PermissionDenied
+from django.db.models.functions import Lower, Trim
+from django.http import Http404, HttpResponse, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
-from django.utils.translation import gettext as _
+from django.utils.translation import gettext as _, gettext_lazy
+from django.utils.decorators import method_decorator
 from django.views.decorators.clickjacking import xframe_options_sameorigin
+from django.views.decorators.http import require_POST
 import json
 from io import BytesIO
 import qrcode
@@ -187,6 +191,18 @@ from pokemon.standhouder_studio import (
     handle_preview_post,
     preview_steps_for,
 )
+from pokemon.services.bestellingen import groepeer_per_bestelling
+from pokemon.services.bezoekers import (
+    GELDIG,
+    bundel_per_bezoeker,
+    eerdere_bezoeken,
+    met_mail,
+    sleutel,
+    standhouder_inschrijvingen,
+    terugkerende_mails,
+    voeg_bezoekers_toe,
+)
+from pokemon.services.deelnemer_stats import evenement_inzichten
 from pokemon.services.evenement_volgorde import SITE_VOLGORDE, annoteer_site_volgorde
 from pokemon.services.gate import (
     apply_remote_gate_config,
@@ -344,6 +360,138 @@ class TicketVoorEvenementFilter(DropdownFilter):
         if not event_id:
             return queryset
         return queryset.filter(ticket_id=value, ticket__event_id=event_id)
+
+
+# Filters voor de deelnemerslijst, in Unfolds standaard filterpaneel.
+class _KeuzeFilter:
+    """Mixin voor een filter met vaste keuzes; elke keuze is een Q-voorwaarde op Participant."""
+    opties = ()  # (waarde, label, Q)
+
+    def lookups(self, request, model_admin):
+        return [(waarde, label) for waarde, label, _q in self.opties]
+
+    def queryset(self, request, queryset):
+        voorwaarde = {waarde: q for waarde, _label, q in self.opties}.get(self.value())
+        return queryset if voorwaarde is None else queryset.filter(voorwaarde)
+
+
+class _HorizontaalFilter(admin.SimpleListFilter):
+    """Korte keuzelijst naast elkaar, zoals Unfold ja/nee-filters toont (bv. "Toon op site")."""
+    template = "admin/pokemon/filters/horizontaal.html"
+
+
+class BetalingFilter(_KeuzeFilter, DropdownFilter):
+    title = gettext_lazy("Betaling")
+    parameter_name = "betaling"
+    opties = (
+        ("betaald", gettext_lazy("Betaald"), Q(payment__status=PaymentStatus.PAID)),
+        ("open", gettext_lazy("Open"), Q(payment__status=PaymentStatus.OPEN)),
+        ("afgehaakt", gettext_lazy("Verlopen, mislukt of geannuleerd"), Q(payment__status__in=(
+            PaymentStatus.EXPIRED, PaymentStatus.FAILED, PaymentStatus.CANCELED))),
+        ("teruggestort", gettext_lazy("Teruggestort"), Q(payment__status=PaymentStatus.REFUNDED)),
+        ("manueel", gettext_lazy("Manueel (geen betaling)"), Q(payment__isnull=True)),
+    )
+
+
+class AanwezigFilter(_KeuzeFilter, _HorizontaalFilter):
+    title = gettext_lazy("Aanwezig")
+    parameter_name = "aanwezig"
+    opties = (
+        ("ja", gettext_lazy("Ja"), Q(attended=True)),
+        ("nee", gettext_lazy("Nee"), Q(attended=False)),
+    )
+
+
+def _bestellingen_met(**aantal):
+    return Payment.objects.annotate(_n=Count("participant")).filter(**aantal).values("pk")
+
+
+class GroepsgrootteFilter(_KeuzeFilter, _HorizontaalFilter):
+    title = gettext_lazy("Groepsgrootte")
+    parameter_name = "groep"
+    opties = (
+        ("1", gettext_lazy("Alleen"), Q(payment__in=_bestellingen_met(_n=1))),
+        ("2", gettext_lazy("Met 2"), Q(payment__in=_bestellingen_met(_n=2))),
+        ("3", gettext_lazy("3+"), Q(payment__in=_bestellingen_met(_n__gte=3))),
+    )
+
+
+class BezoekerFilter(DropdownFilter):
+    """Nieuw of terugkerend op e-mailadres. Met een evenement gekozen ook hoe vaak al eerder, zoals in de grafiek
+    "Nieuw of terugkerend" (een klik op een staaf zet deze filter)."""
+    title = gettext_lazy("Bezoeker")
+    parameter_name = "bezoeker"
+    AANTAL_EERDER = {
+        "1": gettext_lazy("1 keer eerder"),
+        "2": gettext_lazy("2 keer eerder"),
+        "3": gettext_lazy("3+ keer eerder"),
+    }
+
+    @staticmethod
+    def _evenement(request):
+        evenement_id = request.GET.get("evenement", "")
+        return Evenement.objects.filter(pk=evenement_id).first() if evenement_id.isdigit() else None
+
+    def lookups(self, request, model_admin):
+        keuzes = [("nieuw", gettext_lazy("Nieuw")), ("terug", gettext_lazy("Terugkerend"))]
+        if self._evenement(request):
+            keuzes += list(self.AANTAL_EERDER.items())
+        return keuzes
+
+    def queryset(self, request, queryset):
+        waarde = self.value()
+        evenement = self._evenement(request)
+        if waarde in self.AANTAL_EERDER and evenement:
+            aantal = int(waarde)
+            mails = [
+                mail for mail, eerder in eerdere_bezoeken(evenement).items()
+                if (eerder >= aantal if aantal == 3 else eerder == aantal)
+            ]
+            return queryset.annotate(_mail=Lower(Trim("mail"))).filter(_mail__in=mails)
+        if waarde not in ("nieuw", "terug"):
+            return queryset
+        terug = terugkerende_mails(evenement)
+        queryset = queryset.annotate(_mail=Lower(Trim("mail")))
+        return queryset.filter(_mail__in=terug) if waarde == "terug" else queryset.exclude(_mail__in=terug)
+
+
+class KortingscodeFilter(DropdownFilter):
+    title = gettext_lazy("Kortingscode")
+    parameter_name = "code"
+
+    def lookups(self, request, model_admin):
+        gebruikt = Kortingscode.objects.filter(betalingen__participant__isnull=False)
+        evenement_id = request.GET.get("evenement", "")
+        if evenement_id.isdigit():
+            gebruikt = gebruikt.filter(betalingen__participant__ticket__event_id=evenement_id)
+        codes = [(str(k.pk), k.code) for k in gebruikt.distinct().order_by("code")]
+        return [("geen", gettext_lazy("Zonder code")), *codes] if codes else []
+
+    def queryset(self, request, queryset):
+        if self.value() == "geen":
+            return queryset.filter(Q(payment__isnull=True) | Q(payment__kortingscode__isnull=True))
+        if self.value() and self.value().isdigit():
+            return queryset.filter(payment__kortingscode_id=self.value())
+        return queryset
+
+
+_IS_STANDHOUDER = Q(_standhouder_mail__in=Subquery(
+    standhouder_inschrijvingen().annotate(m=Lower(Trim("email"))).values("m")))
+
+
+class OokStandhouderFilter(_KeuzeFilter, _HorizontaalFilter):
+    """Ingediende of betaalde standhouder-inschrijving met hetzelfde e-mailadres."""
+    title = gettext_lazy("Ook standhouder")
+    parameter_name = "standhouder"
+    opties = (
+        ("ja", gettext_lazy("Ja"), _IS_STANDHOUDER),
+        ("nee", gettext_lazy("Nee"), ~_IS_STANDHOUDER),
+    )
+
+    def queryset(self, request, queryset):
+        if self.value():
+            queryset = queryset.annotate(_standhouder_mail=Lower(Trim("mail")))
+        return super().queryset(request, queryset)
 
 
 class StandhouderStatusFilter(DropdownFilter):
@@ -565,7 +713,8 @@ class ParticipantAdmin(SimpleHistoryAdmin, ModelAdmin, ImportExportModelAdmin):
     export_form_class = SelectableFieldsExportForm
     
     list_display = ['mail', 'evenement', 'payment_status', 'attendance']
-    ordering = ('id',)
+    # Deelnemers van één bestelling moeten na elkaar komen: de lijst toont ze gegroepeerd (nieuwste eerst).
+    ordering = (F('payment_id').desc(nulls_last=True), 'id')
 
     @display(description=_("Evenement"))
     def evenement(self, obj):
@@ -602,11 +751,16 @@ class ParticipantAdmin(SimpleHistoryAdmin, ModelAdmin, ImportExportModelAdmin):
         label = _("Yes") if obj.attended else _("No")
         return obj.attended, label
 
-    search_fields = ('mail',)
+    search_fields = ('mail', 'payment__first_name', 'payment__last_name')
     list_filter = (
         EvenementFilter,
-        ('attended', admin.BooleanFieldListFilter),
         TicketVoorEvenementFilter,
+        BetalingFilter,
+        AanwezigFilter,
+        BezoekerFilter,
+        GroepsgrootteFilter,
+        KortingscodeFilter,
+        OokStandhouderFilter,
     )
 
     list_filter_submit = True
@@ -618,10 +772,120 @@ class ParticipantAdmin(SimpleHistoryAdmin, ModelAdmin, ImportExportModelAdmin):
 
     def changelist_view(self, request, extra_context=None):
         extra_context = extra_context or {}
-        extra_context["tickets_by_event_json"] = json.dumps(
-            tickets_by_event_options()
+        extra_context["tickets_by_event_json"] = json.dumps(tickets_by_event_options())
+        response = super().changelist_view(request, extra_context=extra_context)
+        cl = getattr(response, "context_data", {}).get("cl")
+        if cl is not None:
+            response.context_data["bestellingen"] = voeg_bezoekers_toe(
+                groepeer_per_bestelling(cl.result_list, cl.queryset)
+            )
+            gekozen = Evenement.objects.filter(pk=request.GET.get("evenement") or None).first()
+            response.context_data.update(
+                gekozen_evenement=gekozen,
+                inzichten=evenement_inzichten(gekozen) if gekozen else None,
+                # Volgorde = staven van de grafiek: nieuw, 1, 2, 3+ keer eerder.
+                loyaliteit_links=json.dumps([
+                    cl.get_query_string({"bezoeker": waarde}, ["p"]) for waarde in ("nieuw", "1", "2", "3")
+                ]),
+            )
+        return response
+
+    def get_urls(self):
+        return [
+            path(
+                "bezoekers/<int:participant_id>/",
+                self.admin_site.admin_view(self.bezoeker_view),
+                name="pokemon_bezoeker",
+            ),
+            path(
+                "<int:participant_id>/aanwezig/",
+                self.admin_site.admin_view(self.aanwezig_view),
+                name="pokemon_participant_aanwezig",
+            ),
+            path(
+                "<int:participant_id>/verwijderen/",
+                self.admin_site.admin_view(self.verwijder_ticket_view),
+                name="pokemon_participant_verwijderen",
+            ),
+            path(
+                "bestelling/<int:payment_id>/verwijderen/",
+                self.admin_site.admin_view(self.verwijder_bestelling_view),
+                name="pokemon_bestelling_verwijderen",
+            ),
+            path(
+                "bestelling/<int:payment_id>/bevestiging/",
+                self.admin_site.admin_view(self.bevestiging_view),
+                name="pokemon_bestelling_bevestiging",
+            ),
+        ] + super().get_urls()
+
+    # Snelle acties vanuit de dropdown van een bestelling (deelnemer-acties.js).
+    @method_decorator(require_POST)
+    def aanwezig_view(self, request, participant_id):
+        deelnemer = get_object_or_404(Participant, pk=participant_id)
+        if not self.has_change_permission(request, deelnemer):
+            raise PermissionDenied
+        deelnemer.attended = not deelnemer.attended
+        deelnemer.save(update_fields=["attended"])
+        return JsonResponse({"attended": deelnemer.attended})
+
+    @method_decorator(require_POST)
+    def verwijder_ticket_view(self, request, participant_id):
+        deelnemer = get_object_or_404(Participant, pk=participant_id)
+        if not self.has_delete_permission(request, deelnemer):
+            raise PermissionDenied
+        deelnemer.delete()
+        return JsonResponse({"verwijderd": 1})
+
+    @method_decorator(require_POST)
+    def verwijder_bestelling_view(self, request, payment_id):
+        """Verwijdert de tickets van een bestelling; de betaling zelf blijft bewaard (Mollie-historiek)."""
+        deelnemers = list(Participant.objects.filter(payment_id=payment_id))
+        if not deelnemers:
+            raise Http404
+        if not all(self.has_delete_permission(request, d) for d in deelnemers):
+            raise PermissionDenied
+        for deelnemer in deelnemers:
+            deelnemer.delete()  # één per één, zodat de geschiedenis elke verwijdering bijhoudt
+        return JsonResponse({"verwijderd": len(deelnemers)})
+
+    @method_decorator(require_POST)
+    def bevestiging_view(self, request, payment_id):
+        """Stuurt de bevestigingsmail met alle tickets van een betaalde bestelling opnieuw."""
+        betaling = get_object_or_404(
+            Payment.objects.filter(status=PaymentStatus.PAID, participant__isnull=False).distinct(), pk=payment_id
         )
-        return super().changelist_view(request, extra_context=extra_context)
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        try:
+            betaling.send_mail()
+        except Exception as fout:  # mailserver of PDF: toon de fout aan de beheerder i.p.v. een 500
+            return JsonResponse({"fout": str(fout)}, status=502)
+        return JsonResponse({"verstuurd": True})
+
+    def bezoeker_view(self, request, participant_id):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        deelnemer = get_object_or_404(Participant, pk=participant_id)
+        mail = sleutel(deelnemer.mail)
+        alle = (met_mail([mail]) if mail else Participant.objects.filter(pk=deelnemer.pk)).order_by("id")
+        groepen = groepeer_per_bestelling(alle, alle)
+        groepen.sort(key=lambda g: g["evenementen"][0].start_datum, reverse=True)
+        geldig = alle.filter(GELDIG).select_related("payment", "ticket__event")
+        profiel = bundel_per_bezoeker(geldig).get(mail) if mail else None
+        standen = (
+            standhouder_inschrijvingen().annotate(_mail=Lower(Trim("email"))).filter(_mail=mail)
+            .select_related("evenement").order_by("-evenement__start_datum") if mail else []
+        )
+        return render(request, "admin/pokemon/participant/bezoeker.html", {
+            **self.admin_site.each_context(request),
+            "title": profiel["naam"] if profiel and profiel["naam"] else (mail or _("Bezoeker")),
+            "opts": self.model._meta,
+            "mail": mail,
+            "profiel": profiel,
+            "bestellingen": groepen,
+            "standen": standen,
+        })
 
     @action(description=_("Genereer Ticket"))
     def generate_ticket(modeladmin, request, object_id: int):
@@ -715,7 +979,7 @@ class EvenementAdmin(SimpleHistoryAdmin, ModelAdmin):
         StandhoudersTab,
         EvenementFotoInline,
     ]
-    actions_detail = ["generate_qr_code"]
+    actions_detail = ["deelnemers_inzichten", "generate_qr_code"]
     list_filter = (
         EvenementEinddatumFilter,
         'toon_op_site',
@@ -1318,6 +1582,10 @@ class EvenementAdmin(SimpleHistoryAdmin, ModelAdmin):
     def view_on_site(self, obj):
         return obj.get_absolute_url()
     
+    @action(description=_("Deelnemers & inzichten"))
+    def deelnemers_inzichten(modeladmin, request, object_id: int):
+        return redirect(f"{reverse('admin:pokemon_participant_changelist')}?evenement={int(object_id)}")
+
     @action(description=_("Genereer QR Code"))
     def generate_qr_code(modeladmin, request, object_id: int):
         evenement = get_object_or_404(Evenement, pk=object_id)

@@ -1,0 +1,118 @@
+{% load i18n %}
+<section class="dn-inzichten" aria-label="{% blocktrans with titel=gekozen_evenement.titel %}Inzichten voor {{ titel }}{% endblocktrans %}">
+    <details class="dn-analyse" data-onthoud="dn-analyse-open">
+        <summary>
+            <span class="material-symbols-outlined dn-order__pijl" aria-hidden="true">chevron_right</span>
+            <span class="material-symbols-outlined" aria-hidden="true">insights</span>
+            {% trans "Grafieken en analyses" %}
+        </summary>
+        <div class="dn-kpis dn-kpis--analyse">
+            {% for kpi in inzichten.kpis %}
+                <div class="dn-kpi">
+                    <span class="dn-kpi__label">{{ kpi.label }}</span>
+                    <strong class="dn-kpi__waarde">{{ kpi.waarde }}</strong>
+                    <span class="dn-kpi__sub">{{ kpi.sub }}</span>
+                </div>
+            {% endfor %}
+        </div>
+        <div class="dn-panelen">
+            <div class="dn-paneel dn-paneel--breed">
+                <h3>{% trans "Verkoop over tijd" %}</h3>
+                <p class="dn-paneel__uitleg">{% trans "Staafjes: tickets verkocht per dag (of per week bij een lange verkoop). Lijn: totaal tot dan (rechteras). Vanaf de eerste verkoop, hoogstens 3 maanden vooraf: oudere verkopen zitten al in het startpunt van de lijn. Tickets aan de deur tellen niet mee." %}</p>
+                {% if inzichten.verkoop %}
+                    {% include "unfold/components/chart/bar.html" with data=inzichten.verkoop.data options=inzichten.verkoop.options class="dn-grafiek" %}
+                {% else %}<p class="dn-paneel__leeg">{% trans "Nog geen verkochte tickets." %}</p>{% endif %}
+            </div>
+
+            <div class="dn-paneel">
+                <h3>{% trans "Tickettypes" %}</h3>
+                <p class="dn-paneel__uitleg">{% trans "Verkochte tickets per tickettype, zonder tickets aan de deur." %}</p>
+                {% if inzichten.ticketmix %}
+                    {% include "unfold/components/chart/bar.html" with data=inzichten.ticketmix.data options=inzichten.ticketmix.options class="dn-grafiek" %}
+                {% else %}<p class="dn-paneel__leeg">{% trans "Dit evenement heeft geen tickets." %}</p>{% endif %}
+            </div>
+
+            <div class="dn-paneel">
+                <h3>{% trans "Aankomst aan de deur" %}</h3>
+                <p class="dn-paneel__uitleg">{% trans "Eerste geslaagde scan per bezoeker, per kwartier." %}</p>
+                {% if inzichten.aankomst %}
+                    {% include "unfold/components/chart/bar.html" with data=inzichten.aankomst.data options=inzichten.aankomst.options class="dn-grafiek" %}
+                {% else %}<p class="dn-paneel__leeg">{% trans "Nog geen scans aan de gate." %}</p>{% endif %}
+            </div>
+
+            <div class="dn-paneel">
+                <h3>{% trans "Nieuw of terugkerend" %}</h3>
+                {% if inzichten.loyaliteit %}
+                    <p class="dn-paneel__uitleg">
+                        {% blocktrans with t=inzichten.loyaliteit.terug n=inzichten.loyaliteit.nieuw p=inzichten.loyaliteit.terug_pct %}{{ t }} terugkerende en {{ n }} nieuwe bezoekers ({{ p }}% kwam al eerder), herkend op e-mailadres.{% endblocktrans %}
+                        {% trans "Klik op een staaf om die bezoekers te tonen." %}
+                    </p>
+                    <div data-staaf-links="{{ loyaliteit_links }}">
+                        {% include "unfold/components/chart/bar.html" with data=inzichten.loyaliteit.grafiek.data options=inzichten.loyaliteit.grafiek.options class="dn-grafiek" %}
+                    </div>
+                {% else %}<p class="dn-paneel__leeg">{% trans "Nog geen bezoekers met een geldig ticket." %}</p>{% endif %}
+            </div>
+
+            <div class="dn-paneel">
+                <h3>{% trans "Kortingscodes" %}</h3>
+                {% if inzichten.kortingscodes %}
+                    <table class="dn-tabel">
+                        <thead><tr><th>{% trans "Code" %}</th><th>{% trans "Bestellingen" %}</th><th>{% trans "Tickets" %}</th><th>{% trans "Korting" %}</th></tr></thead>
+                        <tbody>
+                            {% for rij in inzichten.kortingscodes %}
+                                <tr><td>{{ rij.code }}</td><td>{{ rij.bestellingen }}</td><td>{{ rij.tickets }}</td><td>{{ rij.korting }}</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                {% else %}<p class="dn-paneel__leeg">{% trans "Geen kortingscodes gebruikt." %}</p>{% endif %}
+            </div>
+
+            {% if inzichten.noshows %}
+                <div class="dn-paneel dn-paneel--breed">
+                    <h3>{% trans "Wie kwam er niet opdagen?" %}</h3>
+                    <div class="dn-noshows">
+                        {% for blok in inzichten.noshows %}
+                            <table class="dn-tabel">
+                                <thead><tr><th>{{ blok.titel }}</th><th>{% trans "Tickets" %}</th><th>{% trans "Binnen" %}</th><th>{% trans "No-show" %}</th></tr></thead>
+                                <tbody>
+                                    {% for rij in blok.rijen %}
+                                        <tr><td>{{ rij.label }}</td><td>{{ rij.aantal }}</td><td>{{ rij.aanwezig }}</td><td><span class="dn-noshow dn-noshow--{% if rij.noshow_pct >= 25 %}hoog{% elif rij.noshow_pct >= 10 %}middel{% else %}laag{% endif %}"><span class="dn-noshow__spoor" aria-hidden="true"><span style="width: {{ rij.noshow_pct }}%"></span></span>{{ rij.noshow_pct }}%</span></td></tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+
+        </div>
+    </details>
+</section>
+<script>
+  // Klik op een staaf = filter de lijst op die groep bezoekers (Unfold tekent de grafieken bij "load").
+  window.addEventListener("load", function () {
+    setTimeout(function () {
+      document.querySelectorAll("[data-staaf-links]").forEach(function (blok) {
+        var links = JSON.parse(blok.dataset.staafLinks);
+        var grafiek = window.Chart && Chart.getChart(blok.querySelector("canvas"));
+        if (!grafiek) return;
+        grafiek.options.onClick = function (event, staven) {
+          if (staven.length && links[staven[0].index]) window.location.href = links[staven[0].index];
+        };
+        grafiek.options.onHover = function (event, staven) {
+          event.native.target.style.cursor = staven.length ? "pointer" : "default";
+        };
+        grafiek.update();
+      });
+    });
+  });
+
+  // Onthoud per kijker of de analyses open staan.
+  document.querySelectorAll("details[data-onthoud]").forEach(function (el) {
+    var sleutel = el.dataset.onthoud;
+    try { if (localStorage.getItem(sleutel) === "1") el.open = true; } catch (e) {}
+    el.addEventListener("toggle", function () {
+      try { localStorage.setItem(sleutel, el.open ? "1" : "0"); } catch (e) {}
+    });
+  });
+</script>

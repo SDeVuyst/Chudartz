@@ -1,0 +1,96 @@
+{% load i18n %}
+<details class="dn-order">
+    <summary>
+        <span class="material-symbols-outlined dn-order__pijl" aria-hidden="true">chevron_right</span>
+        <span class="dn-order__wie">
+            <strong>{{ g.naam }}</strong>
+            {% if g.mail and g.mail != g.naam %}<span>{{ g.mail }}</span>{% endif %}
+        </span>
+        <span class="dn-order__event">
+            {% for ev in g.evenementen %}{{ ev.titel }}{% if not forloop.last %}, {% endif %}{% endfor %}
+        </span>
+        <span class="dn-order__tickets">
+            <strong>{% blocktrans count aantal=g.deelnemers|length %}{{ aantal }} ticket{% plural %}{{ aantal }} tickets{% endblocktrans %}</strong>
+            <span>{% for titel, aantal in g.ticket_mix %}{{ aantal }}× {{ titel }}{% if not forloop.last %} · {% endif %}{% endfor %}</span>
+        </span>
+        <span class="dn-order__aanwezig{% if g.aanwezig == g.deelnemers|length %} is-alles{% endif %}" title="{% trans 'Aanwezig' %}">
+            <span class="material-symbols-outlined" aria-hidden="true">how_to_reg</span><span data-aanwezig-teller>{{ g.aanwezig }}/{{ g.deelnemers|length }}</span>
+        </span>
+        <span class="dn-order__status"><span class="dn-badge dn-badge--{{ g.status_kleur }}">{{ g.status_label }}</span></span>
+        <span class="dn-order__bedrag">
+            {% if not g.payment %}<span class="dn-order__bedrag-zacht" title="{% trans 'Manueel toegevoegd, zonder betaling' %}">{% trans "Manueel" %}</span>
+            {% elif g.payment.amount.amount and g.status_kleur == "rood" %}<s class="dn-order__bedrag-weg" title="{% trans 'Niet betaald' %}">{{ g.payment.amount }}</s>
+            {% elif g.payment.amount.amount %}{{ g.payment.amount }}
+            {% else %}{% trans "Gratis" %}{% endif %}
+            {% if g.payment.korting_bedrag.amount %}<small>−{{ g.payment.korting_bedrag }} {% trans "korting" %}</small>{% endif %}
+        </span>
+    </summary>
+    <div class="dn-order__kop">
+        <span>
+            {% if g.besteld_op %}{% blocktrans with moment=g.besteld_op|date:"j M Y, H:i" %}Besteld op {{ moment }}{% endblocktrans %}{% endif %}
+            {% if g.profiel_id %} · <a href="{% url 'admin:pokemon_bezoeker' g.profiel_id %}">{% trans "Bezoekersprofiel" %}</a>{% endif %}
+            {% if g.payment %} · <a href="{% url 'admin:pokemon_payment_change' g.payment.pk %}">{% blocktrans with nr=g.payment.pk %}Betaling #{{ nr }}{% endblocktrans %}</a>{% if g.payment.kortingscode %} · {% trans "code" %} {{ g.payment.kortingscode.code }}{% endif %}{% endif %}
+        </span>
+        {% if g.payment %}
+            <span class="dn-acties">
+                <a href="{% url 'admin:pokemon_payment_generate_ticket' g.payment.pk %}" class="dn-knop" target="_blank" rel="noopener">
+                    <span class="material-symbols-outlined md-18" aria-hidden="true">picture_as_pdf</span>{% trans "Alle tickets (PDF)" %}
+                </a>
+                {% if g.payment.status == "paid" %}
+                    <button type="button" class="dn-knop"
+                            data-mail-url="{% url 'admin:pokemon_bestelling_bevestiging' g.payment.pk %}"
+                            data-bevestig="{% blocktrans with mail=g.mail %}De bevestigingsmail met alle tickets opnieuw sturen naar {{ mail }}?{% endblocktrans %}"
+                            data-klaar="{% trans 'Mail verstuurd' %}"
+                            data-fout="{% trans 'Mail versturen is mislukt:' %}">
+                        <span class="material-symbols-outlined md-18" aria-hidden="true" data-icoon>forward_to_inbox</span><span data-label>{% trans "Stuur bevestigingsmail" %}</span>
+                    </button>
+                {% endif %}
+                <button type="button" class="dn-knop dn-knop--gevaar"
+                        data-verwijder-url="{% url 'admin:pokemon_bestelling_verwijderen' g.payment.pk %}"
+                        data-bevestig="{% blocktrans count n=g.deelnemers|length with naam=g.naam status=g.status_label %}Het ticket van {{ naam }} ({{ status }}) verwijderen?{% plural %}Alle {{ n }} tickets van {{ naam }} ({{ status }}) verwijderen?{% endblocktrans %}{% if g.payment.status == 'paid' %} {% trans 'Let op: deze bestelling is betaald en wordt niet automatisch terugbetaald.' %}{% endif %} {% trans 'Dit kan je niet ongedaan maken.' %}"
+                        data-fout="{% trans 'Verwijderen is mislukt. Probeer het opnieuw.' %}">
+                    <span class="material-symbols-outlined md-18" aria-hidden="true">delete</span>{% trans "Bestelling verwijderen" %}
+                </button>
+            </span>
+        {% endif %}
+    </div>
+    {% if g.ook_bij %}
+        <div class="dn-ookbij">
+            <span>{% trans "Ook bij" %}</span>
+            {% for ev in g.ook_bij|slice:":6" %}<a class="dn-chip" href="{% url 'admin:pokemon_participant_changelist' %}?evenement={{ ev.pk }}" title="{{ ev.start_datum|date:'j M Y' }}">{{ ev.titel }}</a>{% endfor %}
+            {% if g.ook_bij|length > 6 %}<a class="dn-chip" href="{% url 'admin:pokemon_bezoeker' g.profiel_id %}">+{{ g.ook_bij|length|add:"-6" }}</a>{% endif %}
+        </div>
+    {% endif %}
+    <ul class="dn-deelnemers">
+        {% for d in g.deelnemers %}
+            {% url 'admin:pokemon_participant_change' d.pk as change_url %}
+            <li class="dn-deelnemer">
+                <a href="{{ change_url }}" class="dn-deelnemer__mail">#{{ d.pk }} · {{ d.mail|default:_("geen e-mail") }}</a>
+                <span class="dn-deelnemer__ticket">{{ d.ticket.titel }}</span>
+                <span class="dn-order__status">
+                    <button type="button" class="dn-badge dn-toggle dn-badge--{% if d.attended %}groen{% else %}grijs{% endif %}"
+                            aria-pressed="{% if d.attended %}true{% else %}false{% endif %}"
+                            title="{% trans 'Klik om aanwezigheid te wijzigen' %}"
+                            data-aanwezig-url="{% url 'admin:pokemon_participant_aanwezig' d.pk %}"
+                            data-aan="{% trans 'Aanwezig' %}" data-uit="{% trans 'Niet aanwezig' %}"
+                            data-fout="{% trans 'Aanwezigheid wijzigen is mislukt. Probeer het opnieuw.' %}">
+                        <span class="material-symbols-outlined" aria-hidden="true" data-icoon>{% if d.attended %}check_circle{% else %}radio_button_unchecked{% endif %}</span>
+                        <span data-label>{% if d.attended %}{% trans "Aanwezig" %}{% else %}{% trans "Niet aanwezig" %}{% endif %}</span>
+                    </button>
+                </span>
+                <span class="dn-acties">
+                    <a href="{% url 'admin:pokemon_participant_generate_ticket' d.pk %}" class="dn-knop dn-knop--klein" target="_blank" rel="noopener">
+                        <span class="material-symbols-outlined md-18" aria-hidden="true">picture_as_pdf</span>PDF
+                    </a>
+                    <button type="button" class="dn-knop dn-knop--klein dn-knop--icoon dn-knop--gevaar"
+                            aria-label="{% blocktrans with nr=d.pk %}Ticket #{{ nr }} verwijderen{% endblocktrans %}" title="{% trans 'Ticket verwijderen' %}"
+                            data-verwijder-url="{% url 'admin:pokemon_participant_verwijderen' d.pk %}"
+                            data-bevestig="{% blocktrans with nr=d.pk ticket=d.ticket.titel %}Ticket #{{ nr }} ({{ ticket }}) verwijderen?{% endblocktrans %}{% if g.payment.status == 'paid' %} {% trans 'Let op: deze bestelling is betaald en wordt niet automatisch terugbetaald.' %}{% endif %} {% trans 'Dit kan je niet ongedaan maken.' %}"
+                            data-fout="{% trans 'Verwijderen is mislukt. Probeer het opnieuw.' %}">
+                        <span class="material-symbols-outlined md-18" aria-hidden="true">delete</span>
+                    </button>
+                </span>
+            </li>
+        {% endfor %}
+    </ul>
+</details>

@@ -1,0 +1,93 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+
+{% block extrastyle %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'pokemon/css/evenement-lijst.css' %}">
+<link rel="stylesheet" href="{% static 'pokemon/css/deelnemer-lijst.css' %}">
+<script src="{% static 'pokemon/js/deelnemer-acties.js' %}" defer></script>
+{% endblock %}
+
+{% block breadcrumbs %}
+<div class="px-4 lg:px-12">
+    <div class="container mb-6 mx-auto -my-3 lg:mb-12">
+        <ul class="flex">
+            {% url 'admin:index' as link %}{% trans 'Home' as name %}
+            {% include 'unfold/helpers/breadcrumb_item.html' with link=link name=name %}
+            {% url 'admin:pokemon_participant_changelist' as link %}
+            {% include 'unfold/helpers/breadcrumb_item.html' with link=link name=opts.verbose_name_plural|capfirst %}
+            {% include 'unfold/helpers/breadcrumb_item.html' with link='' name=title %}
+        </ul>
+    </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="dn-pagina">
+    {% csrf_token %}
+    <div class="dn-kop">
+        <h1>{{ title }}</h1>
+        {% if mail and mail != title %}<p>{{ mail }}</p>{% endif %}
+    </div>
+
+    {% if profiel %}
+        <div class="dn-kpis">
+            <div class="dn-kpi">
+                <span class="dn-kpi__label">{% trans "Evenementen" %}</span>
+                <strong class="dn-kpi__waarde">{{ profiel.aantal_events }}</strong>
+                <span class="dn-kpi__sub">{% blocktrans with e=profiel.eerste|date:"M Y" %}sinds {{ e }}{% endblocktrans %}</span>
+            </div>
+            <div class="dn-kpi">
+                <span class="dn-kpi__label">{% trans "Tickets" %}</span>
+                <strong class="dn-kpi__waarde">{{ profiel.tickets }}</strong>
+                <span class="dn-kpi__sub">{% blocktrans with a=profiel.aanwezig %}{{ a }} keer binnen{% endblocktrans %}</span>
+            </div>
+            <div class="dn-kpi">
+                <span class="dn-kpi__label">{% trans "Uitgegeven" %}</span>
+                <strong class="dn-kpi__waarde">€ {{ profiel.uitgegeven|floatformat:2 }}</strong>
+                <span class="dn-kpi__sub">{% trans "na korting, incl. manuele tickets" %}</span>
+            </div>
+            <div class="dn-kpi">
+                <span class="dn-kpi__label">{% trans "No-shows" %}</span>
+                <strong class="dn-kpi__waarde">{{ profiel.noshows }}</strong>
+                <span class="dn-kpi__sub">{% trans "tickets van voorbije evenementen" %}</span>
+            </div>
+        </div>
+
+        <section class="dn-paneel dn-blok">
+            <h3>{% trans "Evenementen" %}</h3>
+            <div class="dn-ookbij">
+                {% for e in profiel.events reversed %}
+                    <a class="dn-chip" href="{% url 'admin:pokemon_participant_changelist' %}?evenement={{ e.pk }}">{{ e.titel }} · {{ e.start_datum|date:"M Y" }}</a>
+                {% endfor %}
+            </div>
+        </section>
+    {% else %}
+        <p class="dn-paneel__uitleg">{% trans "Geen geldige tickets: deze bezoeker heeft nooit een bestelling afgerond." %}</p>
+    {% endif %}
+
+    {% if standen %}
+        <h2 class="dn-tussenkop">{% trans "Ook standhouder" %}</h2>
+        <nav class="dn-events" aria-label="{% trans 'Standhouder-inschrijvingen' %}">
+            {% for s in standen %}
+                <a class="dn-event" href="{% url 'admin:pokemon_standhouderinschrijving_change' s.pk %}">
+                    <span class="dn-event__beeld">{% if s.evenement.afbeelding %}<img src="{{ s.evenement.afbeelding.url }}" alt="" loading="lazy">{% endif %}</span>
+                    <span class="dn-event__tekst">
+                        <span class="ev-status ev-status--{% if s.evenement.is_bezig %}live{% elif s.evenement.is_in_future %}komend{% else %}voorbij{% endif %}">{{ s.evenement.start_datum|date:"j M Y" }}</span>
+                        <span class="dn-event__titel">{{ s.evenement.titel }}</span>
+                        <span class="dn-event__meta">{{ s.bedrijfsnaam|default:s.naam }} · {{ s.get_status_display }}</span>
+                    </span>
+                    <span class="material-symbols-outlined dn-event__vink" aria-hidden="true">storefront</span>
+                </a>
+            {% endfor %}
+        </nav>
+    {% endif %}
+
+    <h2 class="dn-tussenkop">{% trans "Bestellingen" %}</h2>
+    <div class="dn-lijst">
+        {% for g in bestellingen %}
+            {% include "admin/pokemon/participant/_bestelling.html" %}
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
