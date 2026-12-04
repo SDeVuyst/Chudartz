@@ -1,0 +1,113 @@
+{% extends "admin/change_form.html" %}
+{% load static %}
+
+{% block extrahead %}
+{{ block.super }}
+<style>
+  #evenement_form :disabled { opacity: .5; cursor: not-allowed; }
+
+  /* Vinkjes op de tabs */
+  #evenement_form div[x-data] > ul:has(.ev-tab-status) { flex-wrap: wrap; column-gap: 2rem; row-gap: .5rem; }
+  a:has(> .ev-tab-status) { white-space: nowrap; }
+  .ev-tab-status { margin-left: .35em; font-weight: 700; }
+  .ev-tab-status.ok { color: #16a34a; }
+  .ev-tab-status.leeg { color: #dc2626; }
+
+  /* Fieldsets uit het evenementformulier in de Tickets- en Standhouders-tab: zelfde kader als Unfold */
+  .ev-elders > fieldset > .aligned {
+    border: 1px solid rgb(229 231 235); border-radius: .375rem; padding: .75rem .75rem 0;
+    margin-bottom: 2rem; box-shadow: 0 1px 2px rgb(0 0 0 / .05);
+  }
+  .dark .ev-elders > fieldset > .aligned { border-color: rgb(31 41 55); }
+
+  /* Met of zonder zaalplan: twee panelen naast elkaar, elk met de velden van die keuze */
+  .form-row.field-standhouder_zaalplan_actief .flex.group { max-width: none; }
+  .ev-keuze { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; width: 100%; }
+  @media (max-width: 767px) { .ev-keuze { grid-template-columns: 1fr; } }
+  .ev-keuze__paneel {
+    border: 1px solid rgb(229 231 235); border-radius: .5rem; overflow: hidden;
+    transition: border-color .15s, box-shadow .15s, opacity .15s;
+  }
+  .dark .ev-keuze__paneel { border-color: rgb(31 41 55); }
+  .ev-keuze__paneel:not(.is-gekozen) { opacity: .7; }
+  .ev-keuze__paneel:not(.is-gekozen):hover { opacity: 1; }
+  .ev-keuze__paneel.is-gekozen { border-color: rgb(var(--color-primary-500)); box-shadow: 0 0 0 1px rgb(var(--color-primary-500)); }
+  .ev-keuze__kop {
+    position: relative; display: flex; flex-direction: column; gap: .25rem;
+    padding: 1rem 1rem 1rem 2.75rem; cursor: pointer;
+  }
+  .ev-keuze__paneel.is-gekozen .ev-keuze__kop { border-bottom: 1px solid rgb(229 231 235); background: rgb(var(--color-primary-500) / .05); }
+  .dark .ev-keuze__paneel.is-gekozen .ev-keuze__kop { border-bottom-color: rgb(31 41 55); }
+  .ev-keuze__kop input { position: absolute; left: 1rem; top: 1.15rem; accent-color: rgb(var(--color-primary-500)); }
+  .ev-keuze__kop:has(input:focus-visible) { outline: 2px solid rgb(var(--color-primary-500)); outline-offset: -2px; }
+  .ev-keuze__titel { font-weight: 600; font-size: .95rem; color: rgb(17 24 39); }
+  .dark .ev-keuze__titel { color: rgb(229 231 235); }
+  .ev-keuze__uitleg { font-size: .8rem; line-height: 1.4; }
+  .ev-keuze__body { padding: 1rem 1rem 0; }
+  .ev-keuze__paneel:not(.is-gekozen) .ev-keuze__body { display: none; }
+  .ev-verborgen { display: none !important; }
+  .ev-keuze__paneel.is-gekozen .ev-keuze__body { animation: ev-onthul .2s ease-out; }
+  @keyframes ev-onthul { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .ev-keuze__paneel.is-gekozen .ev-keuze__body { animation: none; } }
+
+  .ev-zaalplan { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; }
+  .ev-zaalplan__knop {
+    display: inline-flex; padding: .4rem .9rem; border: 0; border-radius: .375rem; font-weight: 600; font-size: .85rem;
+    background: rgb(var(--color-primary-600)); color: #fff !important; text-decoration: none; cursor: pointer;
+  }
+  .ev-zaalplan__uitleg { flex-basis: 100%; font-size: .75rem; color: rgb(107 114 128); }
+  .dark .ev-zaalplan__uitleg { color: rgb(156 163 175); }
+
+  /* Velden die samen op één regel staan, delen die regel gelijk (Unfold beperkt ze anders tot 20rem). */
+  #evenement_form .form-row.flex-row > .flex.group { max-width: none; flex: 1 1 0; min-width: 12rem; }
+  .ev-zaalplan__knop:hover { background: rgb(var(--color-primary-700)); }
+
+  /* Tickets en foto's: elk item een eigen kaart */
+  :is(#ticket_set-group, #fotos_evenement-group) fieldset > div.border { border: 0; box-shadow: none; overflow: visible; }
+  :is(#ticket_set-group, #fotos_evenement-group) .inline-related {
+    border: 1px solid rgb(229 231 235); border-radius: .5rem; overflow: hidden;
+    margin-bottom: 1.5rem; box-shadow: 0 1px 2px rgb(0 0 0 / .05);
+  }
+  .dark :is(#ticket_set-group, #fotos_evenement-group) .inline-related { border-color: rgb(31 41 55); }
+  :is(#ticket_set-group, #fotos_evenement-group) .inline-related > h3 {
+    border-top: 0; padding: .75rem 1rem; font-size: .95rem; gap: .5rem;
+  }
+  /* Foto's: voorvertoning links, velden rechts (evenement-admin.js zet de foto in .ev-foto) */
+  .ev-foto { display: grid; grid-template-columns: 18rem minmax(0, 1fr); gap: 1.5rem; align-items: start; padding-top: .25rem; }
+  @media (max-width: 767px) { .ev-foto { grid-template-columns: 1fr; } }
+  .ev-foto > .max-w-48 { max-width: none; margin: 0; }
+  .ev-foto > .max-w-48 img { width: 100%; height: auto; }
+  /* "Ticket:" / "Foto:" voor de titel is overbodig in hun eigen tab */
+  :is(#ticket_set-group, #fotos_evenement-group) .inline-related > h3 > span.mr-2 { display: none; }
+  #ticket_set-group .inline-related > h3 { cursor: pointer; user-select: none; }
+  #ticket_set-group .form-row.field-verkocht { display: none; } /* staat al in de kop van de kaart */
+  #ticket_set-group .inline-related > h3 .inline_label { margin-left: 0; }
+  #ticket_set-group .inline-related > h3:focus-visible { outline: 2px solid rgb(var(--color-primary-500)); outline-offset: -2px; }
+  #ticket_set-group .inline-related.is-dicht > h3 { margin-bottom: 0; border-bottom: 0; }
+  #ticket_set-group .inline-related.is-dicht > :not(h3) { display: none; }
+  .ev-ticket-pijl {
+    width: .5rem; height: .5rem; flex-shrink: 0; margin-right: .25rem;
+    border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+    transform: rotate(45deg); transition: transform .15s;
+  }
+  .is-dicht .ev-ticket-pijl { transform: rotate(-45deg); }
+  .ev-ticket-verkocht { margin-left: .35rem; font-weight: 400; color: rgb(107 114 128); }
+  .dark .ev-ticket-verkocht { color: rgb(156 163 175); }
+</style>
+<script src="{% static 'pokemon/js/evenement-admin.js' %}" defer></script>
+{% endblock %}
+
+{% block field_sets %}
+{# Zoals Unfold, maar fieldsets met klasse "elders" staan in de Tickets- of Standhouders-tab. #}
+{% for fieldset in adminform %}
+  {% if "tab" not in fieldset.classes and "elders" not in fieldset.classes %}
+    {% include 'admin/includes/fieldset.html' %}
+  {% endif %}
+{% endfor %}
+{% include "unfold/helpers/fieldsets_tabs.html" %}
+{% endblock %}
+
+{% block content %}
+{{ block.super }}
+{% if standhouder_studio_boot %}{% include "admin/pokemon/evenement/_vraag_dialog.html" %}{% endif %}
+{% endblock %}

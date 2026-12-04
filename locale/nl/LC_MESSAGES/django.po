@@ -1,0 +1,9 @@
+# Nederlands is de brontaal; dit bestand vertaalt enkel Engelse strings uit pakketten (Unfold).
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: nl\n"
+
+# Unfold: eerste tab op een wijzigpagina met inline-tabs.
+msgid "General"
+msgstr "Algemeen"

@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
 from django.urls import reverse
@@ -9,6 +11,7 @@ from pokemon.models import Evenement, GateDevice, GateScanLog, Participant, Tick
 
 FEED_LIMIT = 30
 SCAN_PAGE_SIZE = 50
+BINNENKORT = timedelta(hours=48)
 
 
 class GateConfigError(Exception):
@@ -205,6 +208,63 @@ def _serialize_scans_page(queryset, page_num: int) -> dict:
     }
 
 
+def _venster_status(start, einde, now) -> str | None:
+    """None als het venster nu loopt, anders 'voorbij', 'binnenkort' (< 48u) of 'later'."""
+    if start <= now <= einde:
+        return None
+    if now > einde:
+        return "voorbij"
+    return "binnenkort" if start - now <= BINNENKORT else "later"
+
+
+def gate_waarschuwingen(devices, now=None) -> list[dict]:
+    """Actieve, online gates die ingesteld staan op een evenement of ticket dat nu niet loopt."""
+    now = now or timezone.now()
+    gates = []
+    for device in devices:
+        if not (device.is_active and device.is_online):
+            continue
+        # Beheerd vanuit de admin: de gekozen instelling; anders wat het toestel zelf meldt.
+        if device.remote_config_at:
+            event_id, ticket_id = device.remote_event_id, device.remote_ticket_id
+        else:
+            reported = device._reported_ids()
+            event_id, ticket_id = reported["event_id"], reported["ticket_id"]
+        gates.append((device, event_id, ticket_id))
+
+    events = Evenement.objects.in_bulk({e for _, e, _ in gates if e})
+    tickets = Ticket.objects.select_related("event").in_bulk({t for _, _, t in gates if t})
+
+    waarschuwingen = []
+
+    def voeg_toe(device, soort, obj_id, label, start, einde):
+        status = _venster_status(start, einde, now)
+        if status:
+            waarschuwingen.append({
+                "key": f"{device.id}:{soort}:{obj_id}:{status}",
+                "device_id": device.id,
+                "device_name": device.name,
+                "soort": soort,
+                "label": label,
+                "status": status,
+                "start": timezone.localtime(start).isoformat(),
+                "einde": timezone.localtime(einde).isoformat(),
+            })
+
+    for device, event_id, ticket_id in gates:
+        event = events.get(event_id)
+        if event:
+            voeg_toe(device, "evenement", event.id, event.titel, event.start_datum, event.einde_datum)
+        ticket = tickets.get(ticket_id)
+        # Zonder eigen toegangsuren valt het ticket samen met het evenement: geen dubbele melding.
+        if ticket and (ticket.toegang_start or ticket.toegang_einde):
+            voeg_toe(
+                device, "ticket", ticket.id, f"{ticket.titel} · {ticket.event.titel}",
+                ticket.get_toegang_start(), ticket.get_toegang_einde(),
+            )
+    return waarschuwingen
+
+
 def monitor_payload(
     since_scan_id=None,
     filters: dict | None = None,
@@ -213,12 +273,10 @@ def monitor_payload(
     """Live state of every gate plus the unified scan feed."""
     filters = filters or scan_filters_from_params({})
     stats = _today_stats_by_device()
-    devices = [
-        serialize_device(device, stats.get(device.id))
-        for device in GateDevice.objects.select_related(
-            "remote_event", "remote_ticket"
-        ).order_by("name")
-    ]
+    device_objs = list(
+        GateDevice.objects.select_related("remote_event", "remote_ticket").order_by("name")
+    )
+    devices = [serialize_device(device, stats.get(device.id)) for device in device_objs]
     queryset = all_scans_queryset(filters, device_id)
 
     if since_scan_id:
@@ -242,6 +300,7 @@ def monitor_payload(
             "today_fail": sum(d["today_fail"] for d in devices),
         },
         "devices": devices,
+        "waarschuwingen": gate_waarschuwingen(device_objs),
         "recent_scans": recent_scans,
         "filters": {
             "outcome": filters.get("outcome", ""),

@@ -1,0 +1,20 @@
+{% load i18n %}
+<div class="aanbod-editor" data-aanbod-editor>
+  <input type="hidden" name="{{ widget.name }}" value="{{ widget.value|default_if_none:'' }}"{% include "django/forms/widgets/attrs.html" %}>
+  {% with boot_id=widget.attrs.id|add:"_boot" %}{{ widget.boot|json_script:boot_id }}{% endwith %}
+  <div class="ae-grid">
+    <section class="ae-card">
+      <div class="ae-card__head">
+        <h3 class="ae-card__title">{% trans "Catalogus" %}</h3>
+        <a class="ae-link" href="{{ widget.boot.addUrl }}" target="_blank" rel="noopener">+ {% trans "Nieuw item" %}</a>
+      </div>
+      <div class="ae-list" data-catalogus></div>
+    </section>
+    <section class="ae-card">
+      <div class="ae-card__head">
+        <h3 class="ae-card__title">{% trans "Op dit evenement" %}<span class="ae-card__count" data-aantal></span></h3>
+      </div>
+      <div class="ae-list" data-gekozen></div>
+    </section>
+  </div>
+</div>

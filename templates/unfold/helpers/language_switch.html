@@ -1,0 +1,25 @@
+{% load i18n %}
+{# Unfold 0.31 has no SHOW_LANGUAGES; this mirrors theme_switch.html and posts to Django's set_language. #}
+{% get_current_language as LANGUAGE_CODE %}
+{% get_available_languages as LANGUAGES %}
+{% get_language_info_list for LANGUAGES as languages %}
+
+<div class="relative" x-data="{ openLanguage: false }">
+    <a class="block cursor-pointer leading-none hover:text-gray-700 dark:text-gray-300 dark:hover:text-gray-200" x-on:click="openLanguage = !openLanguage" title="{% translate 'Language' %}">
+        <span class="material-symbols-outlined">translate</span>
+    </a>
+
+    <nav class="absolute bg-white border flex flex-col leading-none overflow-hidden py-1 -right-2 rounded shadow-lg text-sm text-gray-500 top-7 w-40 z-50 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-300" x-cloak x-show="openLanguage" @click.outside="openLanguage = false">
+        <form method="post" action="{% url 'set_language' %}" class="flex flex-col">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+
+            {% for language in languages %}
+                <button type="submit" name="language" value="{{ language.code }}"
+                        class="cursor-pointer flex flex-row mx-1 px-3 py-1.5 rounded text-left hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-700 dark:hover:text-gray-200{% if language.code == LANGUAGE_CODE %} text-primary-600 dark:text-primary-500{% endif %}">
+                    {{ language.name_local|capfirst }}
+                </button>
+            {% endfor %}
+        </form>
+    </nav>
+</div>

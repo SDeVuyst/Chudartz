@@ -11,6 +11,10 @@
   --gate-offline: rgb(156 163 175);
   --gate-flash-success: rgb(22 163 74 / 0.25);
   --gate-flash-fail: rgb(220 38 38 / 0.25);
+  --gate-warn-bg: rgb(255 251 235);
+  --gate-warn-border: rgb(252 211 77);
+  --gate-warn-text: rgb(120 53 15);
+  --gate-warn-icon: rgb(217 119 6);
 }
 
 .dark #gate-admin {
@@ -22,6 +26,10 @@
   --gate-offline: rgb(107 114 128);
   --gate-flash-success: rgb(34 197 94 / 0.3);
   --gate-flash-fail: rgb(248 113 113 / 0.3);
+  --gate-warn-bg: rgb(245 158 11 / 0.1);
+  --gate-warn-border: rgb(245 158 11 / 0.45);
+  --gate-warn-text: rgb(253 230 138);
+  --gate-warn-icon: rgb(251 191 36);
 }
 
 #gate-admin .gate-page-head {
@@ -1059,3 +1067,25 @@
 #gate-admin .gate-feed a:hover {
   text-decoration: underline;
 }
+
+/* Waarschuwingen: gate staat op een evenement/ticket dat nu niet loopt */
+#gate-admin .gate-warns { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: var(--gate-gap); }
+#gate-admin .gate-warns:empty { display: none; }
+#gate-admin .gate-warn {
+  display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.75rem 0.75rem 1rem;
+  border: 1px solid var(--gate-warn-border); border-radius: var(--gate-radius);
+  background: var(--gate-warn-bg); color: var(--gate-warn-text); font-size: 0.875rem;
+}
+#gate-admin .gate-warn__icon { color: var(--gate-warn-icon); flex-shrink: 0; }
+#gate-admin .gate-warn__tekst { flex: 1; min-width: 0; }
+#gate-admin .gate-warn__countdown {
+  display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; line-height: 1.15;
+}
+#gate-admin .gate-warn__countdown span { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.8; }
+#gate-admin .gate-warn__countdown strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+#gate-admin .gate-warn__sluit {
+  display: inline-flex; flex-shrink: 0; padding: 0.25rem; border-radius: 0.375rem;
+  color: inherit; opacity: 0.7; cursor: pointer;
+}
+#gate-admin .gate-warn__sluit:hover { opacity: 1; background: rgb(0 0 0 / 0.06); }
+.dark #gate-admin .gate-warn__sluit:hover { background: rgb(255 255 255 / 0.08); }

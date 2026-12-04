@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib import admin
+from django.contrib.admin.utils import unquote
 from django import forms
 from django.forms.models import BaseInlineFormSet
 from django.core.paginator import Paginator
@@ -22,11 +23,15 @@ from unfold.admin import ModelAdmin, TabularInline
 from unfold.contrib.filters.admin import RelatedDropdownFilter, DropdownFilter
 from unfold.contrib.inlines.admin import StackedInline
 from unfold.decorators import action, display
+from unfold.widgets import UnfoldAdminDecimalFieldWidget, UnfoldAdminImageFieldWidget, UnfoldAdminSelectWidget, UnfoldAdminTextInputWidget
+from djmoney.forms.widgets import MoneyWidget
+from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from import_export.admin import ImportExportModelAdmin
 from unfold.contrib.import_export.forms import ImportForm, SelectableFieldsExportForm
 
 
+from django.db import models
 from .models import *
 
 
@@ -48,15 +53,99 @@ def coordinate_numbers(*values):
     return numbers
 
 
+class EuroMoneyWidget(MoneyWidget):
+    """Geldveld in Unfold-stijl, enkel euro."""
+
+    template_name = "unfold/widgets/split_money.html"
+
+    def __init__(self):
+        super().__init__(
+            amount_widget=UnfoldAdminDecimalFieldWidget(attrs={"step": "0.01"}),
+            currency_widget=UnfoldAdminSelectWidget(choices=[("EUR", "Euro")]),
+        )
+
+
+# Unfold stijlt het label enkel als de widgetklasse met "Unfold" begint.
+class UnfoldAanbodEditorWidget(forms.Widget):
+    """Kies en orden aanbod-items; bewaart de volgorde als komma-gescheiden ids."""
+
+    template_name = "admin/pokemon/widgets/aanbod_editor.html"
+
+    class Media:
+        css = {"all": ("pokemon/css/aanbod-editor.css",)}
+        js = (
+            "https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js",
+            "pokemon/js/aanbod-editor.js",
+        )
+
+    def format_value(self, value):
+        if isinstance(value, (list, tuple)):
+            return ",".join(str(v) for v in value)
+        return value or ""
+
+    def get_context(self, name, value, attrs):
+        context = super().get_context(name, value, attrs)
+        catalogus = [
+            {
+                "id": item.pk,
+                "naam": item.naam,
+                "icoon": item.icoon.url if item.icoon else None,
+                "editUrl": reverse("admin:pokemon_aanboditem_change", args=[item.pk]),
+            }
+            for item in AanbodItem.objects.filter(actief=True).order_by("naam")
+        ]
+        context["widget"]["boot"] = {
+            "catalogus": catalogus,
+            "addUrl": reverse("admin:pokemon_aanboditem_add"),
+        }
+        return context
+
+
+class UnfoldZaalplanKeuzeWidget(forms.RadioSelect):
+    """Met of zonder zaalplan als twee keuzekaarten."""
+
+    template_name = "admin/pokemon/widgets/keuze_kaarten.html"
+    use_fieldset = False  # gewoon <label>, zodat Unfold het label stijlt zoals de andere velden
+    UITLEG = {
+        "True": _("Standhouders kiezen zelf hun tafel(s) op de plattegrond. Prijzen en BTW stel je in het zaalplan in."),
+        "False": _("Standhouders geven enkel op hoeveel tafels ze willen, tegen een vaste prijs per tafel."),
+    }
+
+    def __init__(self):
+        super().__init__(choices=[(True, _("Met zaalplan")), (False, _("Zonder zaalplan"))])
+
+    def create_option(self, *args, **kwargs):
+        option = super().create_option(*args, **kwargs)
+        option["uitleg"] = self.UITLEG.get(str(option["value"]), "")
+        return option
+
+
 class EvenementAdminForm(forms.ModelForm):
+    aanbod_volgorde = forms.CharField(
+        required=False,
+        widget=UnfoldAanbodEditorWidget,
+        label=_("Wat kan je vinden"),
+        help_text=_("Klik om te selecteren, sleep om te ordenen. Leeg = sectie verborgen op de site."),
+    )
+
     class Meta:
         model = Evenement
         fields = "__all__"
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            self.initial.setdefault("aanbod_volgorde", list(
+                EvenementAanbod.objects.filter(evenement=self.instance, item__actief=True)
+                .order_by("volgorde", "pk")
+                .values_list("item_id", flat=True)
+            ))
         if self.is_bound:
             self._apply_pasted_coordinate_pair()
+            # Zonder standhouder-inschrijvingen blijven deze teksten bewerkbaar, maar optioneel.
+            if not self.data.get("enable_standhouder"):
+                for naam in ("standhouder_inbegrepen", "standhouder_prijzen"):
+                    self.fields[naam].required = False
 
     def _apply_pasted_coordinate_pair(self):
         numbers = coordinate_numbers(self.data.get("latitude"), self.data.get("longitude"))
@@ -66,6 +155,14 @@ class EvenementAdminForm(forms.ModelForm):
         data["latitude"] = format(numbers[0].quantize(Decimal("0.000001")), "f")
         data["longitude"] = format(numbers[1].quantize(Decimal("0.000001")), "f")
         self.data = data
+
+    def clean_aanbod_volgorde(self):
+        ids = []
+        for raw in self.cleaned_data["aanbod_volgorde"].split(","):
+            if raw.strip().isdigit() and int(raw) not in ids:
+                ids.append(int(raw))
+        actief = set(AanbodItem.objects.filter(pk__in=ids, actief=True).values_list("pk", flat=True))
+        return [i for i in ids if i in actief]
 
     def clean(self):
         cleaned = super().clean()
@@ -90,6 +187,7 @@ from pokemon.standhouder_studio import (
     handle_preview_post,
     preview_steps_for,
 )
+from pokemon.services.evenement_volgorde import SITE_VOLGORDE, annoteer_site_volgorde
 from pokemon.services.gate import (
     apply_remote_gate_config,
     device_payload,
@@ -106,20 +204,22 @@ from djmoney.money import Money
 class TicketInline(StackedInline):
     model = Ticket
     extra = 0
-    verbose_name = _("Evenement Ticket")
-    verbose_name_plural = _("Evenement Tickets")
+    tab = True
+    verbose_name = _("Ticket")
+    verbose_name_plural = _("Tickets")
+    template = "admin/pokemon/evenement/tickets_tab.html"
+    readonly_fields = ("verkocht",)
     fieldsets = (
         (None, {
             "fields": (
-                "titel",
-                "subtitel",
-                "icon",
-                "max_deelnemers",
+                "verkocht",
+                ("titel", "subtitel"),
+                ("icon", "max_deelnemers"),
                 "disable_ticket",
             ),
         }),
         (_("Prijs & type"), {
-            "fields": ("is_gratis", "enkel_inkom", "price"),
+            "fields": (("is_gratis", "enkel_inkom"), "price"),
             "description": _(
                 "Vink 'Gratis' aan voor een ticket van €0,00. "
                 "Vink 'Ticket aan de deur' aan als het ticket niet online te koop is. "
@@ -127,44 +227,75 @@ class TicketInline(StackedInline):
             ),
         }),
         (_("Eigenschappen"), {
-            "fields": ("voordelen_tekst", "nadelen_tekst"),
+            "fields": (("voordelen_tekst", "nadelen_tekst"),),
             "description": _("Eén eigenschap per regel. Dit verschijnt op de ticketkaart op de evenementpagina."),
         }),
         (_("Toegang op het ticket"), {
-            "fields": ("toegang_start", "toegang_einde"),
+            "fields": (("toegang_start", "toegang_einde"),),
             "classes": ("collapse",),
         }),
     )
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(
+            _verkocht=Count("participant", filter=Q(participant__payment__status=PaymentStatus.PAID)),
+            _in_betaling=Count("participant", filter=Q(participant__payment__status=PaymentStatus.OPEN)),
+        )
+
+    @display(description=_("Verkocht"))
+    def verkocht(self, obj):
+        if not obj or not obj.pk:
+            return _("Nog niet opgeslagen")
+        if obj.is_gratis or obj.enkel_inkom:
+            return _("Niet van toepassing (gratis of ticket aan de deur)")
+        tekst = _("%(verkocht)s verkocht") % {"verkocht": obj._verkocht}
+        if obj._in_betaling:
+            tekst += " · " + _("%(aantal)s in betaling") % {"aantal": obj._in_betaling}
+        if obj.disable_ticket:
+            tekst += " · " + _("uitgeschakeld")
+        # De kop van de ticketkaart toont deze tekst ook (zie evenement-admin.js).
+        return format_html('<span data-ticket-verkocht>{}</span>', tekst)
+
+
+class StandhoudersTab(StackedInline):
+    """Tab "Standhouders" met subtabs Algemeen, Tafels en Vragen.
+
+    Algemeen en Tafels tonen de standhouder-fieldsets van het evenementformulier (zie
+    standhouders_tab.html); Vragen is de vragen-editor met live voorvertoning, die vragen
+    meteen via de studio-API bewaart. De inline zelf toont dus geen formulieren.
+    """
+
+    model = StandhouderVraag
+    tab = True
+    extra = 0
+    max_num = 0
+    can_delete = False
+    fields = ("tekst",)
+    verbose_name = _("Standhouders")
+    verbose_name_plural = _("Standhouders")
+    template = "admin/pokemon/evenement/standhouders_tab.html"
+
+    class Media:
+        css = {"all": ("pokemon/css/standhouder-studio.css", "pokemon/css/zaalplan-admin.css")}
+        js = (
+            "https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js",
+            "pokemon/js/standhouder-studio.js",
+            "pokemon/js/zaalplan-admin.js",
+        )
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).none()
+
+
 class EvenementFotoInline(StackedInline):
     model = EvenementFoto
     extra = 1
-    verbose_name = _("Evenement Foto")
-    verbose_name_plural = _("Evenement Foto's")
-
-
-class StandhouderVraagInline(StackedInline):
-    model = StandhouderVraag
-    extra = 0
-    classes = ["collapse"]
-    verbose_name = _("Standhouder vraag")
-    verbose_name_plural = _("Standhouder vragen (legacy — gebruik Standhouder studio)")
-    ordering = ("volgorde",)
-    fields = (
-        "tekst",
-        "vraag_type",
-        "opties",
-        "verplicht",
-        "volgorde",
-        "prijs_toeslag",
-        "prijs_toeslag_excl_btw",
-        "prijs_toeslag_btw_percentage",
-        "is_borg",
-        "min_selecties",
-        "max_selecties",
-        "min_tafels",
-        "max_tafels",
-    )
+    tab = True
+    verbose_name = _("Foto")
+    verbose_name_plural = _("Foto's")
+    fields = ("afbeelding", ("omschrijving", "volgorde"))
+    # Grote voorvertoning boven het veld i.p.v. Unfolds kleine inline-variant.
+    formfield_overrides = {models.ImageField: {"widget": UnfoldAdminImageFieldWidget}}
 
 
 # FILTERS #
@@ -241,12 +372,13 @@ class StandhouderStatusFilter(DropdownFilter):
 class EvenementEinddatumFilter(DropdownFilter):
     title = _('Einddatum')
     parameter_name = 'einddatum'
+    # Eigen waarde i.p.v. "": zonder parameter stuurt changelist_view door naar 'future'.
+    all_option = ['all', _('Alle')]
 
     def lookups(self, request, model_admin):
         return [
             ('future', _('In de toekomst')),
             ('past', _('Verlopen')),
-            ('all', _('Alle')),
         ]
 
     def queryset(self, request, queryset):
@@ -255,8 +387,6 @@ class EvenementEinddatumFilter(DropdownFilter):
 
         if value == 'past':
             return queryset.filter(einde_datum__lt=now)
-        if value == 'all':
-            return queryset
         if value == 'future':
             return queryset.filter(einde_datum__gte=now)
         return queryset
@@ -578,113 +708,119 @@ class PaymentAdmin(SimpleHistoryAdmin, ModelAdmin):
 class EvenementAdmin(SimpleHistoryAdmin, ModelAdmin):
     form = EvenementAdminForm
     list_display = ('display_header', 'participants_count', 'remaining_tickets', 'is_sold_out')
-    ordering = ('id',)
+    change_form_template = "admin/pokemon/evenement/change_form.html"
+    change_list_template = "admin/pokemon/evenement/change_list.html"
     inlines = [
-        StandhouderVraagInline,
         TicketInline,
+        StandhoudersTab,
         EvenementFotoInline,
     ]
-    actions_detail = ["generate_qr_code", "beheer_zaalplan", "standhouder_studio", "beheer_aanbod"]
-    list_filter = (EvenementEinddatumFilter,)
+    actions_detail = ["generate_qr_code"]
+    list_filter = (
+        EvenementEinddatumFilter,
+        'toon_op_site',
+        'highlight_event',
+        'enable_inschrijvingen',
+        'enable_standhouder',
+    )
     list_filter_submit = True
 
     search_fields = ('titel', 'start_datum', 'einde_datum', 'locatie_lang')
 
+    readonly_fields = ("zaalplan_overzicht",)
+
     fieldsets = (
-        (_("Algemeen"), {
-            "fields": ("titel", "slug", "afbeelding", "intro_op_index"),
-        }),
-        (_("Pagina-inhoud"), {
-            "fields": ("titel_sectie_a", "tekst_sectie_a", "aanbod_beschrijving"),
-            "description": _(
-                "Het aanbod ('Wat kan je vinden') beheer je via de knop "
-                "'Aanbod beheren' bovenaan. Optionele beschrijving onder die sectie "
-                "vul je hier in."
-            ),
-        }),
-        (_("Datum & locatie"), {
+        (_("Pagina"), {
+            "classes": ["tab"],
             "fields": (
-                "start_datum",
-                "einde_datum",
-                "max_deelnemers",
-                "locatie_kort",
-                "locatie_lang",
-                "latitude",
-                "longitude",
-            ),
-            "description": _(
-                "Een pin verschijnt op de evenementenkaart zolang het evenement niet afgelopen is, "
-                "en alleen als latitude én longitude zijn ingevuld. "
-                "Plak beide coördinaten in het latitude-veld (51.209348, 3.224700)."
+                ("titel", "slug"),
+                "afbeelding",
+                "intro_op_index",
+                "titel_sectie_a",
+                "tekst_sectie_a",
             ),
         }),
-        (_("Weergave op de site"), {
+        (_("Weergave"), {
+            "classes": ["tab"],
             "fields": ("toon_op_site", "highlight_event", "volgorde", "partners"),
         }),
-        (_("Bezoekers · tickets"), {
-            "fields": ("enable_inschrijvingen",),
-            "description": _(
-                "Ticketverkoop voor bezoekers. Tickets, eigenschappen, gratis- en "
-                "inkom-instellingen beheer je via de sectie 'Evenement Tickets' onderaan."
-            ),
+        (_("Aanbod"), {
+            "classes": ["tab"],
+            "fields": ("aanbod_volgorde", "aanbod_beschrijving"),
         }),
-        (_("Standhouders · algemeen"), {
-            "fields": ("enable_standhouder", "standhouder_inbegrepen", "standhouder_prijzen"),
-            "description": _(
-                "Vragen en live voorvertoning beheer je via de knop 'Standhouder studio' bovenaan. "
-                "Zaalplan via 'Zaalplan beheren'."
-            ),
-        }),
-        (_("Standhouders · tafels & prijzen"), {
+        (_("Datum & locatie"), {
+            "classes": ["tab"],
             "fields": (
-                "standhouder_zaalplan_actief",
+                ("start_datum", "einde_datum"),
+                "locatie_kort",
+                "locatie_lang",
+                ("latitude", "longitude"),
+            ),
+        }),
+        # Klasse "elders": niet in de Algemeen-tab maar in een andere tab bovenaan
+        # (Tickets: tickets_tab.html, Standhouders: standhouders_tab.html).
+        (None, {
+            "classes": ["elders", "tickets"],
+            "fields": ("enable_inschrijvingen", "max_deelnemers"),
+            "description": _("Ticketverkoop voor bezoekers. De tickets zelf beheer je hieronder."),
+        }),
+        (None, {
+            "classes": ["elders", "standhouders", "algemeen"],
+            "fields": (
+                ("enable_standhouder", "standhouder_betaling_verplicht"),
+                ("standhouder_inbegrepen", "standhouder_prijzen"),
+            ),
+        }),
+        (None, {
+            "classes": ["elders", "standhouders", "tafels"],
+            "fields": (
                 "standhouder_max_tafels",
+                "standhouder_zaalplan_actief",
+                "zaalplan_overzicht",
                 "standhouder_prijs_per_tafel",
                 "standhouder_borg_per_tafel",
-                "standhouder_prijs_excl_btw",
-                "standhouder_prijs_btw_percentage",
-                "standhouder_betaling_verplicht",
-            ),
-            "description": _(
-                "Het maximum aantal tafels per standhouder geldt altijd, met of zonder zaalplan. "
-                "Staat het zaalplan aan, dan kiezen standhouders hun tafel op de plattegrond "
-                "(beheer via de knop 'Zaalplan beheren' bovenaan; BTW stel je daar ook in). "
-                "Staat het uit, dan geven ze enkel een aantal tafels op tegen de prijs per tafel. "
-                "De niet-terugbetaalbare reservatiekost (zonder zaalplan) is een deel van die "
-                "prijs per tafel; 0 = geen borg. "
-                "Zet 'exclusief BTW' aan als de ingevoerde prijs zonder btw is; het percentage "
-                "wordt dan achteraf bij het te betalen totaal opgeteld."
+                ("standhouder_prijs_excl_btw", "standhouder_prijs_btw_percentage"),
             ),
         }),
     )
 
-    def formfield_for_dbfield(self, db_field, request, **kwargs):
-        from djmoney.forms.widgets import MoneyWidget
+    @display(description=_("Zaalplan"))
+    def zaalplan_overzicht(self, obj):
+        if not obj or not obj.pk:
+            return _("Sla het evenement eerst op; daarna kan je het zaalplan tekenen in de subtab Zaalplan.")
+        # evenement-admin.js houdt het aantal tafels live bij terwijl je het zaalplan bewerkt.
+        return format_html(
+            '<div class="ev-zaalplan"><span data-zaalplan-samenvatting>{}</span>'
+            '<button type="button" class="ev-zaalplan__knop" data-open-subtab="zaalplan">{} <span aria-hidden="true">→</span></button>'
+            '<span class="ev-zaalplan__uitleg">{}</span></div>',
+            _("Nog geen zaalplan getekend."),
+            _("Open de zaalplan-editor"),
+            _("De editor staat in de subtab Zaalplan, bovenaan deze tab."),
+        )
 
-        if db_field.name in (
-            "standhouder_prijs_per_tafel",
-            "standhouder_borg_per_tafel",
-            "prijs_toeslag",
-            "price",
-        ):
-            kwargs["widget"] = MoneyWidget(
-                amount_widget=forms.NumberInput(attrs={"step": "0.01"}),
-                choices=[("EUR", "Euro")],
-            )
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        # De voorvertoning hergebruikt een test-inschrijving; na opslaan moet die de nieuwe instellingen tonen.
+        clear_studio_preview_inschrijving(request, form.instance)
+        if "aanbod_volgorde" in form.cleaned_data:
+            EvenementAanbod.objects.filter(evenement=form.instance).delete()
+            EvenementAanbod.objects.bulk_create([
+                EvenementAanbod(evenement=form.instance, item_id=item_id, volgorde=index)
+                for index, item_id in enumerate(form.cleaned_data["aanbod_volgorde"])
+            ])
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        if db_field.name in ("standhouder_prijs_per_tafel", "standhouder_borg_per_tafel"):
+            kwargs["widget"] = EuroMoneyWidget()
+        if db_field.name == "standhouder_zaalplan_actief":
+            kwargs.update(widget=UnfoldZaalplanKeuzeWidget(), label=_("Tafelkeuze"), help_text="")
         if db_field.name in ("latitude", "longitude"):
-            kwargs["widget"] = forms.TextInput(attrs={"inputmode": "decimal"})
-        if db_field.name in ("voordelen_tekst", "nadelen_tekst"):
-            kwargs["widget"] = forms.Textarea(attrs={"rows": 4})
+            kwargs["widget"] = UnfoldAdminTextInputWidget(attrs={"inputmode": "decimal"})
         return super().formfield_for_dbfield(db_field, request, **kwargs)
 
     def get_urls(self):
         urls = super().get_urls()
         custom_urls = [
-            path(
-                '<int:object_id>/zaalplan/',
-                self.admin_site.admin_view(self.zaalplan_editor_view),
-                name='pokemon_zaalplan_editor',
-            ),
             path(
                 '<int:object_id>/zaalplan/settings/',
                 self.admin_site.admin_view(self.zaalplan_settings_view),
@@ -711,11 +847,6 @@ class EvenementAdmin(SimpleHistoryAdmin, ModelAdmin):
                 name='pokemon_zaalplan_split',
             ),
             path(
-                '<int:object_id>/standhouder-studio/',
-                self.admin_site.admin_view(self.standhouder_studio_view),
-                name='pokemon_standhouder_studio',
-            ),
-            path(
                 '<int:object_id>/standhouder-studio/preview/',
                 self.admin_site.admin_view(self.standhouder_studio_preview_view),
                 name='pokemon_standhouder_studio_preview',
@@ -740,41 +871,12 @@ class EvenementAdmin(SimpleHistoryAdmin, ModelAdmin):
                 self.admin_site.admin_view(self.standhouder_studio_vragen_reorder_view),
                 name='pokemon_standhouder_studio_vragen_reorder',
             ),
-            path(
-                '<int:object_id>/standhouder-studio/copy/',
-                self.admin_site.admin_view(self.standhouder_studio_copy_save_view),
-                name='pokemon_standhouder_studio_copy',
-            ),
-            path(
-                '<int:object_id>/aanbod/',
-                self.admin_site.admin_view(self.aanbod_editor_view),
-                name='pokemon_aanbod_editor',
-            ),
-            path(
-                '<int:object_id>/aanbod/save/',
-                self.admin_site.admin_view(self.aanbod_save_view),
-                name='pokemon_aanbod_save',
-            ),
         ]
         return custom_urls + urls
 
     def _get_or_create_zaalplan(self, evenement):
         zaalplan, _ = Zaalplan.objects.get_or_create(evenement=evenement)
         return zaalplan
-
-    def zaalplan_editor_view(self, request, object_id):
-        evenement = get_object_or_404(Evenement, pk=object_id)
-        zaalplan = self._get_or_create_zaalplan(evenement)
-        if zaalplan.cellen.count() == 0:
-            zaalplan.genereer_rooster()
-        grid = serialize_zaalplan_grid(zaalplan)
-        return render(request, 'admin/pokemon/zaalplan_editor.html', {
-            **self.admin_site.each_context(request),
-            'evenement': evenement,
-            'zaalplan': zaalplan,
-            'grid_json': json.dumps(grid),
-            'title': _('Zaalplan beheren'),
-        })
 
     def zaalplan_settings_view(self, request, object_id):
         if request.method != 'POST':
@@ -938,168 +1040,47 @@ class EvenementAdmin(SimpleHistoryAdmin, ModelAdmin):
         except Exception as e:
             return JsonResponse({'success': False, 'error': str(e)}, status=400)
 
-    @action(description=_("Zaalplan beheren"))
-    def beheer_zaalplan(self, request, object_id: int):
-        return redirect(reverse('admin:pokemon_zaalplan_editor', args=[object_id]))
+    def _standhouder_studio_boot(self, request, evenement):
+        """Data voor de vragen-editor en voorvertoning in de Standhouders-tab."""
+        from django.middleware.csrf import get_token
 
-    @action(description=_("Standhouder studio"))
-    def standhouder_studio(self, request, object_id: int):
-        return redirect(reverse('admin:pokemon_standhouder_studio', args=[object_id]))
-
-    @action(description=_("Aanbod beheren"))
-    def beheer_aanbod(self, request, object_id: int):
-        return redirect(reverse('admin:pokemon_aanbod_editor', args=[object_id]))
-
-    def _serialize_aanbod_item(self, item, selected_ids):
+        object_id = evenement.pk
         return {
-            "id": item.pk,
-            "naam": item.naam,
-            "icoon": item.icoon.url if item.icoon else None,
-            "selected": item.pk in selected_ids,
-            "editUrl": reverse("admin:pokemon_aanboditem_change", args=[item.pk]),
-        }
-
-    def aanbod_editor_view(self, request, object_id):
-        evenement = get_object_or_404(Evenement, pk=object_id)
-        links = list(
-            EvenementAanbod.objects.filter(evenement=evenement)
-            .select_related("item")
-            .order_by("volgorde", "pk")
-        )
-        selected_ids = [link.item_id for link in links if link.item.actief]
-        selected = [
-            self._serialize_aanbod_item(link.item, selected_ids)
-            for link in links
-            if link.item.actief
-        ]
-        catalog = [
-            self._serialize_aanbod_item(item, selected_ids)
-            for item in AanbodItem.objects.filter(actief=True).order_by("naam")
-        ]
-        boot = {
-            "csrfToken": request.META.get("CSRF_COOKIE") or "",
-            "saveUrl": reverse("admin:pokemon_aanbod_save", args=[object_id]),
-            "addItemUrl": reverse("admin:pokemon_aanboditem_add"),
-            "catalog": catalog,
-            "selected": selected,
-        }
-        return render(request, "admin/pokemon/aanbod_editor.html", {
-            **self.admin_site.each_context(request),
-            "evenement": evenement,
-            "boot_json": json.dumps(boot),
-            "title": _("Aanbod beheren"),
-            "opts": self.model._meta,
-        })
-
-    def aanbod_save_view(self, request, object_id):
-        if request.method != "POST":
-            return JsonResponse({"success": False, "error": "POST required"}, status=405)
-        evenement = get_object_or_404(Evenement, pk=object_id)
-        try:
-            data = json.loads(request.body)
-            order = data.get("order") or []
-            if not isinstance(order, list):
-                return JsonResponse(
-                    {"success": False, "error": _("Ongeldige volgorde.")},
-                    status=400,
-                )
-            item_ids = []
-            for raw_id in order:
-                try:
-                    item_ids.append(int(raw_id))
-                except (TypeError, ValueError):
-                    continue
-            # Preserve unique order
-            seen = set()
-            unique_ids = []
-            for item_id in item_ids:
-                if item_id not in seen:
-                    seen.add(item_id)
-                    unique_ids.append(item_id)
-
-            valid_ids = set(
-                AanbodItem.objects.filter(pk__in=unique_ids, actief=True)
-                .values_list("pk", flat=True)
-            )
-            unique_ids = [i for i in unique_ids if i in valid_ids]
-
-            EvenementAanbod.objects.filter(evenement=evenement).delete()
-            EvenementAanbod.objects.bulk_create([
-                EvenementAanbod(evenement=evenement, item_id=item_id, volgorde=index)
-                for index, item_id in enumerate(unique_ids)
-            ])
-
-            links = (
-                EvenementAanbod.objects.filter(evenement=evenement)
-                .select_related("item")
-                .order_by("volgorde", "pk")
-            )
-            selected_ids = [link.item_id for link in links]
-            selected = [
-                self._serialize_aanbod_item(link.item, selected_ids)
-                for link in links
-            ]
-            catalog = [
-                self._serialize_aanbod_item(item, selected_ids)
-                for item in AanbodItem.objects.filter(actief=True).order_by("naam")
-            ]
-            return JsonResponse({
-                "success": True,
-                "selected": selected,
-                "catalog": catalog,
-            })
-        except Exception as e:
-            return JsonResponse({"success": False, "error": str(e)}, status=400)
-
-    def standhouder_studio_view(self, request, object_id):
-        evenement = get_object_or_404(Evenement, pk=object_id)
-        vragen = [
-            serialize_standhouder_vraag(v)
-            for v in StandhouderVraag.objects.filter(evenement=evenement).order_by("volgorde", "id")
-        ]
-        prijs = evenement.standhouder_prijs_per_tafel
-        borg = evenement.standhouder_borg_per_tafel
-        boot = {
             'previewUrl': reverse('admin:pokemon_standhouder_studio_preview', args=[object_id]),
             'previewSteps': preview_steps_for(evenement),
-            'vragen': vragen,
+            'vragen': [
+                serialize_standhouder_vraag(v)
+                for v in StandhouderVraag.objects.filter(evenement=evenement).order_by("volgorde", "id")
+            ],
             'vraagTypes': [{"value": c[0], "label": str(c[1])} for c in VraagType.CHOICES],
             'zaalplanActief': evenement.standhouder_zaalplan_actief,
-            'csrfToken': request.META.get('CSRF_COOKIE') or '',
+            'csrfToken': get_token(request),
             'api': {
                 'vragen': reverse('admin:pokemon_standhouder_studio_vragen', args=[object_id]),
                 'vraagSave': reverse('admin:pokemon_standhouder_studio_vraag_save', args=[object_id]),
                 'vraagDelete': reverse('admin:pokemon_standhouder_studio_vraag_delete', args=[object_id]),
                 'vragenReorder': reverse('admin:pokemon_standhouder_studio_vragen_reorder', args=[object_id]),
-                'copy': reverse('admin:pokemon_standhouder_studio_copy', args=[object_id]),
-            },
-            'copy': {
-                'standhouder_inbegrepen': evenement.standhouder_inbegrepen or '',
-                'standhouder_prijzen': evenement.standhouder_prijzen or '',
-                'standhouder_prijs_per_tafel': str(prijs.amount) if prijs else '0',
-                'standhouder_borg_per_tafel': str(borg.amount) if borg else '0',
-                'standhouder_prijs_excl_btw': evenement.standhouder_prijs_excl_btw,
-                'standhouder_prijs_btw_percentage': str(evenement.standhouder_prijs_btw_percentage),
-                'standhouder_max_tafels': evenement.standhouder_max_tafels,
-                'standhouder_zaalplan_actief': evenement.standhouder_zaalplan_actief,
             },
         }
-        # Prefer form csrf token
-        from django.middleware.csrf import get_token
-        boot['csrfToken'] = get_token(request)
 
-        return render(request, 'admin/pokemon/standhouder_studio.html', {
-            **self.admin_site.each_context(request),
-            'evenement': evenement,
-            'title': _('Standhouder studio'),
-            'boot_json': json.dumps(boot),
-            'zaalplan_url': reverse('admin:pokemon_zaalplan_editor', args=[object_id]),
-            'event_change_url': reverse('admin:pokemon_evenement_change', args=[object_id]),
-        })
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        evenement = self.get_object(request, unquote(object_id))
+        if evenement is not None:
+            # Geen get_or_create: een zaalplan ontstaat pas bij de eerste wijziging in de editor.
+            zaalplan = Zaalplan.objects.filter(evenement=evenement).first()
+            extra_context = {
+                **(extra_context or {}),
+                "standhouder_studio_boot": self._standhouder_studio_boot(request, evenement),
+                "zaalplan_editor": {
+                    "zaalplan": zaalplan or Zaalplan(evenement=evenement),
+                    "grid": serialize_zaalplan_grid(zaalplan) if zaalplan else None,
+                },
+            }
+        return super().change_view(request, object_id, form_url, extra_context)
 
     @xframe_options_sameorigin
     def standhouder_studio_preview_view(self, request, object_id):
-        # Same-origin iframe on the studio page; override default X-Frame-Options: DENY.
+        # Same-origin iframe in de Standhouders-tab; override default X-Frame-Options: DENY.
         evenement = get_object_or_404(Evenement, pk=object_id)
         step = request.GET.get('step') or request.POST.get('step') or ''
 
@@ -1290,42 +1271,14 @@ class EvenementAdmin(SimpleHistoryAdmin, ModelAdmin):
         except Exception as e:
             return JsonResponse({'success': False, 'error': str(e)}, status=400)
 
-    def standhouder_studio_copy_save_view(self, request, object_id):
-        if request.method != 'POST':
-            return JsonResponse({'success': False, 'error': 'POST required'}, status=405)
-        evenement = get_object_or_404(Evenement, pk=object_id)
-        try:
-            data = json.loads(request.body)
-            if 'standhouder_inbegrepen' in data:
-                evenement.standhouder_inbegrepen = data['standhouder_inbegrepen'] or ''
-            if 'standhouder_prijzen' in data:
-                evenement.standhouder_prijzen = data['standhouder_prijzen'] or ''
-            if not evenement.standhouder_zaalplan_actief:
-                if data.get('standhouder_prijs_per_tafel') not in (None, ''):
-                    evenement.standhouder_prijs_per_tafel = Money(
-                        Decimal(str(data['standhouder_prijs_per_tafel'])), 'EUR'
-                    )
-                if 'standhouder_borg_per_tafel' in data:
-                    borg_raw = data.get('standhouder_borg_per_tafel')
-                    if borg_raw in (None, ''):
-                        evenement.standhouder_borg_per_tafel = Money(Decimal('0'), 'EUR')
-                    else:
-                        evenement.standhouder_borg_per_tafel = Money(
-                            Decimal(str(borg_raw)), 'EUR'
-                        )
-                if 'standhouder_prijs_excl_btw' in data:
-                    evenement.standhouder_prijs_excl_btw = bool(data['standhouder_prijs_excl_btw'])
-                if data.get('standhouder_prijs_btw_percentage') not in (None, ''):
-                    evenement.standhouder_prijs_btw_percentage = Decimal(
-                        str(data['standhouder_prijs_btw_percentage'])
-                    )
-            if data.get('standhouder_max_tafels') not in (None, ''):
-                evenement.standhouder_max_tafels = max(1, int(data['standhouder_max_tafels']))
-            evenement.save()
-            clear_studio_preview_inschrijving(request, evenement)
-            return JsonResponse({'success': True})
-        except Exception as e:
-            return JsonResponse({'success': False, 'error': str(e)}, status=400)
+    def get_queryset(self, request):
+        # Niet via super(): die sorteert al op get_ordering vóór de annotaties bestaan.
+        qs = annoteer_site_volgorde(self.model._default_manager.get_queryset())
+        return qs.order_by(*self.get_ordering(request))
+
+    def get_ordering(self, request):
+        # Zelfde volgorde als de evenementenpagina op de site.
+        return SITE_VOLGORDE
 
     def changelist_view(self, request, extra_context=None):
         # Default list to future events; filtering stays on EvenementEinddatumFilter

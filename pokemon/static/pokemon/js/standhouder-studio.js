@@ -1,4 +1,6 @@
-(function () {
+// Vragen-editor en live voorvertoning in de evenement-admin (tab "Standhouder-vragen & voorvertoning").
+// Sidebar-teksten en tafelinstellingen zijn gewone velden van het evenementformulier.
+document.addEventListener("DOMContentLoaded", function () {
   var bootEl = document.getElementById("sh-studio-boot");
   if (!bootEl) return;
   var boot = JSON.parse(bootEl.textContent);
@@ -68,24 +70,6 @@
       });
       stepsEl.appendChild(btn);
     });
-  }
-
-  function fillCopyFields() {
-    var c = boot.copy || {};
-    var prijzen = document.getElementById("sh-copy-prijzen");
-    var inbegrepen = document.getElementById("sh-copy-inbegrepen");
-    var maxTafels = document.getElementById("sh-copy-max-tafels");
-    if (prijzen) prijzen.value = c.standhouder_prijzen || "";
-    if (inbegrepen) inbegrepen.value = c.standhouder_inbegrepen || "";
-    if (maxTafels) maxTafels.value = c.standhouder_max_tafels || 1;
-    var prijs = document.getElementById("sh-copy-prijs");
-    var btw = document.getElementById("sh-copy-btw");
-    var excl = document.getElementById("sh-copy-excl-btw");
-    if (prijs) prijs.value = c.standhouder_prijs_per_tafel || "";
-    if (btw) btw.value = c.standhouder_prijs_btw_percentage || "21";
-    if (excl) excl.checked = !!c.standhouder_prijs_excl_btw;
-    var borg = document.getElementById("sh-copy-borg");
-    if (borg) borg.value = c.standhouder_borg_per_tafel || "";
   }
 
   var sortable = null;
@@ -414,23 +398,6 @@
     }, 2800);
   }
 
-  function saveCopyPayload() {
-    var payload = {
-      standhouder_prijzen: document.getElementById("sh-copy-prijzen").value,
-      standhouder_inbegrepen: document.getElementById("sh-copy-inbegrepen").value,
-      standhouder_max_tafels: document.getElementById("sh-copy-max-tafels").value,
-    };
-    var prijs = document.getElementById("sh-copy-prijs");
-    if (prijs) {
-      payload.standhouder_prijs_per_tafel = prijs.value;
-      payload.standhouder_prijs_btw_percentage = document.getElementById("sh-copy-btw").value;
-      payload.standhouder_prijs_excl_btw = document.getElementById("sh-copy-excl-btw").checked;
-      var borg = document.getElementById("sh-copy-borg");
-      if (borg) payload.standhouder_borg_per_tafel = borg.value;
-    }
-    return api(boot.api.copy, payload);
-  }
-
   function syncStepFromFrameUrl() {
     try {
       var href = frame.contentWindow.location.href;
@@ -454,29 +421,12 @@
     openVraagDialog(null);
   });
 
-  document.getElementById("sh-save-all").addEventListener("click", function () {
-    var btn = document.getElementById("sh-save-all");
-    btn.disabled = true;
-    saveCopyPayload()
-      .then(function () {
-        showToast("Opgeslagen. Vragen stonden al bijgewerkt; teksten/instellingen zijn bewaard.");
-        refreshPreview();
-      })
-      .catch(function (err) {
-        showToast(err.message || "Opslaan mislukt", true);
-      })
-      .finally(function () {
-        btn.disabled = false;
-      });
-  });
-
   document.getElementById("sh-preview-refresh").addEventListener("click", refreshPreview);
 
   frame.addEventListener("load", syncStepFromFrameUrl);
 
   fillTypeSelect();
-  fillCopyFields();
   renderSteps();
   renderVragen();
   refreshPreview();
-})();
+});

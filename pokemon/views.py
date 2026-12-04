@@ -57,6 +57,7 @@ from pokemon.services import wallet
 from pokemon.services import wallet_apple as wallet_apple_passes
 from pokemon.services.calendar import SITE_URL, build_ics, google_calendar_url
 from pokemon.services.evenement_seo import build_event_jsonld
+from pokemon.services.evenement_volgorde import SITE_VOLGORDE, annoteer_site_volgorde
 from pokemon.services.gate import log_gate_scan
 from pokemon.payment import MollieClient
 from pokemon.services.standhouder import (
@@ -252,30 +253,10 @@ def _evenement_kaart_pins(evenementen):
 
 def evenementen(request):
     now = timezone.now()
-    # Eerst de aankomende en lopende evenementen (dichtste startdatum eerst),
-    # daarna de voorbije (recentste eerst). De sortering gebeurt in de database
-    # zodat de volgorde ook over meerdere paginas correct blijft.
-    evenementen_qs = Evenement.objects.filter(toon_op_site=True).annotate(
-        is_voorbij=Case(
-            When(einde_datum__lt=now, then=Value(1)),
-            default=Value(0),
-            output_field=IntegerField(),
-        ),
-        aankomend_datum=Case(
-            When(einde_datum__gte=now, then=F("start_datum")),
-            output_field=DateTimeField(),
-        ),
-        voorbij_datum=Case(
-            When(einde_datum__lt=now, then=F("start_datum")),
-            output_field=DateTimeField(),
-        ),
-    ).order_by(
-        "is_voorbij",
-        "aankomend_datum",
-        F("voorbij_datum").desc(nulls_last=True),
-        "volgorde",
-        "pk",
-    )
+    # Volgorde staat in pokemon/services/evenement_volgorde.py (ook gebruikt door de admin).
+    evenementen_qs = annoteer_site_volgorde(
+        Evenement.objects.filter(toon_op_site=True), now
+    ).order_by(*SITE_VOLGORDE)
 
     alle_locaties = list(
         Evenement.objects.filter(toon_op_site=True)

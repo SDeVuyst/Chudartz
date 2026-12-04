@@ -1,0 +1,193 @@
+/* Zaalplan-editor in de Standhouders-tab van de evenement-admin. */
+:root {
+  --zp-surface: #ffffff;
+  --zp-surface-2: #f9fafb;
+  --zp-border: #e5e7eb;
+  --zp-text: #111827;
+  --zp-muted: #6b7280;
+  --zp-accent: rgb(var(--color-primary-600, 174 15 23));
+  --zp-accent-hover: rgb(var(--color-primary-700, 154 13 21));
+  --zp-accent-soft: rgb(var(--color-primary-50, 255 237 237));
+  --zp-focus-ring: rgb(var(--color-primary-500, 195 17 26) / 0.22);
+  --zp-hover: #f3f4f6;
+  --zp-shadow: rgba(15, 23, 42, 0.08);
+  --zp-shadow-strong: rgba(15, 23, 42, 0.16);
+  --zp-tafel: #15803d;
+
+  --zp-cel-border: rgba(17, 24, 39, 0.12);
+  --zp-cel-border-groep: rgba(17, 24, 39, 0.3);
+  --zp-cel-leeg: #eceef2;
+  --zp-cel-leeg-text: #6b7280;
+  --zp-cel-tafel: #1ba24f;
+  --zp-cel-tafel-text: #052e16;
+  --zp-cel-blok: #334155;
+  --zp-cel-blok-2: #1e293b;
+  --zp-cel-blok-text: #cbd5e1;
+  --zp-cel-bezet: #c93030;
+  --zp-grid-texture: rgba(17, 24, 39, 0.025);
+  --zp-label-op-donker: #f1f5f9;
+  --zp-label-op-leeg: #374151;
+}
+
+.dark {
+  --zp-surface: #111827;
+  --zp-surface-2: #0b1220;
+  --zp-border: #1f2937;
+  --zp-text: #e5e7eb;
+  --zp-muted: #9ca3af;
+  --zp-accent: rgb(var(--color-primary-500, 195 17 26));
+  --zp-accent-hover: rgb(var(--color-primary-600, 174 15 23));
+  --zp-accent-soft: rgb(var(--color-primary-500, 195 17 26) / 0.15);
+  --zp-focus-ring: rgb(var(--color-primary-500, 195 17 26) / 0.25);
+  --zp-hover: #172033;
+  --zp-shadow: rgba(0, 0, 0, 0.25);
+  --zp-shadow-strong: rgba(0, 0, 0, 0.35);
+  --zp-tafel: #22c55e;
+
+  --zp-cel-border: rgba(255, 255, 255, 0.09);
+  --zp-cel-border-groep: rgba(255, 255, 255, 0.28);
+  --zp-cel-leeg: #212b3b;
+  --zp-cel-leeg-text: #94a3b8;
+  --zp-cel-blok: #0b1220;
+  --zp-cel-blok-2: #131c2e;
+  --zp-cel-blok-text: #94a3b8;
+  --zp-grid-texture: rgba(255, 255, 255, 0.015);
+  --zp-label-op-leeg: #e2e8f0;
+}
+
+.zaalplan-hint { color: var(--zp-muted); font-size: 0.92rem; margin: 0 0 1.5rem; max-width: 60ch; }
+
+.zp-card {
+  background: var(--zp-surface);
+  border: 1px solid var(--zp-border);
+  border-radius: 0.5rem;
+  padding: 1.15rem 1.25rem;
+  margin-bottom: 1.25rem;
+  box-shadow: 0 1px 3px var(--zp-shadow);
+}
+.zp-card-title { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--zp-muted); font-weight: 700; margin: 0 0 0.85rem; }
+
+.zaalplan-toolbar { display: flex; flex-wrap: wrap; gap: 1rem 1.25rem; align-items: end; }
+.zaalplan-toolbar .zp-field { display: flex; flex-direction: column; }
+.zaalplan-toolbar label,
+.zaalplan-toolbar .zp-field-label { font-size: 0.78rem; margin-bottom: 0.35rem; color: var(--zp-muted); font-weight: 600; }
+.zaalplan-toolbar input {
+  padding: 0.5rem 0.7rem; border: 1px solid var(--zp-border); border-radius: 8px;
+  background: var(--zp-surface-2); color: var(--zp-text); width: 8rem; font-size: 0.9rem;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.zaalplan-toolbar input:focus { outline: none; border-color: var(--zp-accent); box-shadow: 0 0 0 3px var(--zp-focus-ring); }
+.zaalplan-toolbar .zp-field-check .zp-check {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  padding: 0.5rem 0.7rem; border: 1px solid var(--zp-border); border-radius: 8px;
+  background: var(--zp-surface-2); color: var(--zp-text); font-size: 0.85rem; font-weight: 600;
+  cursor: pointer; user-select: none; min-height: 2.4rem;
+}
+.zaalplan-toolbar .zp-field-check input[type="checkbox"] {
+  width: auto; margin: 0; accent-color: var(--zp-accent);
+}
+.zaalplan-toolbar .zp-actions { display: flex; gap: 0.6rem; margin-left: auto; }
+
+.zp-btn {
+  display: inline-flex; align-items: center; gap: 0.45rem;
+  padding: 0.55rem 1rem; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--zp-border); background: var(--zp-surface-2); color: var(--zp-text);
+  font-size: 0.88rem; font-weight: 600; transition: background 0.15s, border-color 0.15s, transform 0.05s;
+}
+.zp-btn:hover { border-color: var(--zp-accent); background: var(--zp-hover); }
+.zp-btn:active { transform: translateY(1px); }
+.zp-btn.zp-btn-primary { background: var(--zp-accent); border-color: var(--zp-accent); color: #fff; }
+.zp-btn.zp-btn-primary:hover { background: var(--zp-accent-hover); }
+
+.zaalplan-modes { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.zaalplan-mode-btn {
+  display: inline-flex; align-items: center; gap: 0.55rem;
+  padding: 0.6rem 1.05rem; border-radius: 10px; cursor: pointer;
+  border: 1.5px solid var(--zp-border); background: var(--zp-surface-2); color: var(--zp-text);
+  font-size: 0.88rem; font-weight: 600; user-select: none;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s, transform 0.05s;
+}
+.zaalplan-mode-btn:hover { background: var(--zp-hover); }
+.zaalplan-mode-btn:active { transform: translateY(1px); }
+.zaalplan-mode-btn .swatch { width: 16px; height: 16px; border-radius: 5px; border: 1px solid var(--zp-cel-border-groep); }
+.zaalplan-mode-btn .bi { font-size: 1rem; color: var(--zp-muted); }
+.zaalplan-mode-btn.is-active { border-color: var(--zp-accent); background: var(--zp-accent-soft); box-shadow: 0 0 0 3px var(--zp-focus-ring); }
+.zaalplan-mode-btn.is-active .bi { color: var(--zp-accent); }
+.zp-mode-hint { color: var(--zp-muted); font-size: 0.82rem; margin: 0.85rem 0 0; }
+
+.zaalplan-legend { display: flex; gap: 1.15rem; font-size: 0.85rem; flex-wrap: wrap; color: var(--zp-muted); margin-top: 0.35rem; }
+.zaalplan-legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
+.zaalplan-legend i { width: 15px; height: 15px; border-radius: 4px; display: inline-block; border: 1px solid var(--zp-cel-border-groep); }
+
+.zaalplan-grid-wrap {
+  overflow: auto; padding: 1.25rem; max-width: 100%;
+  background:
+    linear-gradient(var(--zp-surface-2) 0 0) padding-box,
+    repeating-linear-gradient(45deg, var(--zp-grid-texture) 0 10px, transparent 10px 20px);
+  border: 1px solid var(--zp-border); border-radius: 0.5rem;
+}
+.zaalplan-grid { display: grid; gap: 0; width: max-content; margin: 0 auto; position: relative; }
+.zaalplan-cel {
+  border: 1px solid var(--zp-cel-border);
+  cursor: pointer;
+  font-size: 0.62rem;
+  display: flex; align-items: center; justify-content: center;
+  text-align: center; padding: 2px; user-select: none;
+  line-height: 1.05; overflow: hidden; word-break: break-word;
+  transition: filter 0.12s;
+}
+.zaalplan-cel:hover { filter: brightness(1.15); z-index: 3; }
+.zaalplan-cel.leeg { --fill: var(--zp-cel-leeg); background: var(--zp-cel-leeg); color: var(--zp-cel-leeg-text); }
+.zaalplan-cel.tafel { --fill: var(--zp-cel-tafel); background: var(--zp-cel-tafel); color: var(--zp-cel-tafel-text); font-weight: 700; }
+.zaalplan-cel.geblokkeerd { --fill: var(--zp-cel-blok); background: repeating-linear-gradient(45deg, var(--zp-cel-blok) 0 6px, var(--zp-cel-blok-2) 6px 12px); color: var(--zp-cel-blok-text); }
+.zaalplan-cel.bezet { --fill: var(--zp-cel-bezet); background: var(--zp-cel-bezet); color: #fff; cursor: not-allowed; }
+.zaalplan-cel.bezet:hover { filter: none; }
+.zaalplan-cel.gereserveerd { --fill: var(--zp-cel-bezet); background: var(--zp-cel-bezet); color: #fff; }
+.zaalplan-cel.heeft-tekst { text-transform: uppercase; letter-spacing: 0.02em; }
+/* Tafel die voor meerdere tafels meetelt */
+.zaalplan-cel.telt-meervoudig { position: relative; }
+.zaalplan-cel.telt-meervoudig::after {
+  content: "×" attr(data-telt-als);
+  position: absolute; top: 1px; right: 2px; z-index: 5;
+  font-size: 0.55rem; font-weight: 700; line-height: 1; opacity: 0.8;
+  pointer-events: none;
+}
+.zaalplan-cel.merge-preview { box-shadow: inset 0 0 0 2px var(--zp-accent); filter: brightness(1.15); z-index: 2; }
+/* interne randen van een groep laten samensmelten met de vulling (naadloos) */
+.zaalplan-cel.nb-top { border-top-color: var(--fill); }
+.zaalplan-cel.nb-bottom { border-bottom-color: var(--fill); }
+.zaalplan-cel.nb-left { border-left-color: var(--fill); }
+.zaalplan-cel.nb-right { border-right-color: var(--fill); }
+.zaalplan-cel.grouped { border-color: var(--zp-cel-border-groep); }
+
+.zaalplan-groep-label {
+  pointer-events: none; z-index: 4; position: relative;
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  font-weight: 700; font-size: 0.7rem; color: var(--zp-cel-tafel-text);
+  padding: 2px; overflow: hidden; word-break: break-word; line-height: 1.1;
+}
+.zaalplan-groep-label.op-donker { color: var(--zp-label-op-donker); text-transform: uppercase; letter-spacing: 0.03em; }
+.zaalplan-groep-label.op-leeg { color: var(--zp-label-op-leeg); }
+.zaalplan-groep-label .zp-label-tekst { display: block; width: 100%; }
+/* Lange namen op een smalle, hoge vorm: gekanteld tonen i.p.v. in stukjes knippen */
+.zaalplan-groep-label.is-verticaal .zp-label-tekst {
+  position: absolute; left: 50%; top: 50%; width: auto;
+  transform: translate(-50%, -50%) rotate(90deg);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.zaalplan-cel-detail { margin-top: 1.25rem; padding: 1.25rem; border: 1px solid var(--zp-border); border-radius: 0.5rem; max-width: 420px; background: var(--zp-surface); box-shadow: 0 8px 24px var(--zp-shadow-strong); }
+.zaalplan-cel-detail.hidden { display: none; }
+.zaalplan-cel-detail h3 { margin: 0 0 1rem; font-size: 1.05rem; color: var(--zp-text); }
+.zaalplan-cel-detail h3 span { color: var(--zp-tafel); }
+.zaalplan-cel-detail label { color: var(--zp-muted); font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 0.35rem; }
+.zaalplan-cel-detail input {
+  background: var(--zp-surface-2); color: var(--zp-text); border: 1px solid var(--zp-border);
+  border-radius: 8px; padding: 0.5rem 0.7rem; width: 100%;
+}
+.zaalplan-cel-detail input:focus { outline: none; border-color: var(--zp-accent); box-shadow: 0 0 0 3px var(--zp-focus-ring); }
+.zaalplan-cel-detail .zp-field-help { color: var(--zp-muted); font-size: 0.75rem; margin: 0.4rem 0 0; line-height: 1.35; }
+.zaalplan-cel-detail .zp-detail-actions { display: flex; gap: 0.6rem; margin-top: 0.35rem; }
+
+.zaalplan-empty { padding: 3rem 2rem; text-align: center; color: var(--zp-muted); border: 1.5px dashed var(--zp-border); border-radius: 0.5rem; }
+.zaalplan-empty.hidden { display: none; }

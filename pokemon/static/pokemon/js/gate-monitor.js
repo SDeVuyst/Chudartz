@@ -265,7 +265,98 @@
     renderEmptyFeedIfNeeded();
   }
 
+  // Waarschuwingen: gate staat ingesteld op een evenement/ticket dat nu niet loopt.
+  const warnsEl = document.getElementById('gate-waarschuwingen');
+  const warnNodes = new Map();
+  const VERBORGEN_KEY = 'gate-monitor-verborgen-waarschuwingen';
+
+  function verborgenKeys() {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(VERBORGEN_KEY) || '[]'));
+    } catch (e) {
+      return new Set();
+    }
+  }
+
+  function verberg(key) {
+    const keys = verborgenKeys();
+    keys.add(key);
+    try {
+      localStorage.setItem(VERBORGEN_KEY, JSON.stringify(Array.from(keys).slice(-200)));
+    } catch (e) { /* zonder opslag blijft hij verborgen tot herladen */ }
+  }
+
+  function formatDatum(iso) {
+    return new Date(iso).toLocaleString('nl-BE', {
+      weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+    });
+  }
+
+  function countdownTekst(iso) {
+    const ms = new Date(iso).getTime() - Date.now();
+    if (ms <= 0) return 'nu';
+    const s = Math.floor(ms / 1000);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
+  }
+
+  function buildWarn(w) {
+    const el = document.createElement('div');
+    el.className = `gate-warn gate-warn--${w.status}`;
+    el.setAttribute('role', 'alert');
+    const wat = `${w.soort} <strong>“${escapeHtml(w.label)}”</strong>`;
+    let tekst;
+    if (w.status === 'voorbij') {
+      tekst = `staat ingesteld op ${wat}, maar dat is al afgelopen (${escapeHtml(formatDatum(w.einde))}).`;
+    } else if (w.status === 'binnenkort') {
+      tekst = `staat ingesteld op ${wat}, dat nog niet begonnen is.`;
+    } else {
+      tekst = `staat ingesteld op ${wat}, dat pas begint op ${escapeHtml(formatDatum(w.start))}.`;
+    }
+    el.innerHTML = `
+      <span class="material-symbols-outlined gate-warn__icon" aria-hidden="true">${w.status === 'binnenkort' ? 'timer' : 'warning'}</span>
+      <div class="gate-warn__tekst"><strong>${escapeHtml(w.device_name)}</strong> ${tekst}</div>
+      ${w.status === 'binnenkort' ? `<div class="gate-warn__countdown"><span>Start over</span><strong data-start="${escapeHtml(w.start)}">${countdownTekst(w.start)}</strong></div>` : ''}
+      <button type="button" class="gate-warn__sluit" aria-label="Verberg waarschuwing">
+        <span class="material-symbols-outlined" aria-hidden="true">close</span>
+      </button>`;
+    el.querySelector('.gate-warn__sluit').addEventListener('click', function () {
+      verberg(w.key);
+      el.remove();
+      warnNodes.delete(w.key);
+    });
+    return el;
+  }
+
+  function renderWaarschuwingen(waarschuwingen) {
+    if (!warnsEl) return;
+    const verborgen = verborgenKeys();
+    const zichtbaar = (waarschuwingen || []).filter((w) => !verborgen.has(w.key));
+    const keys = new Set(zichtbaar.map((w) => w.key));
+    warnNodes.forEach(function (node, key) {
+      if (!keys.has(key)) {
+        node.remove();
+        warnNodes.delete(key);
+      }
+    });
+    zichtbaar.forEach(function (w) {
+      if (!warnNodes.has(w.key)) {
+        const node = buildWarn(w);
+        warnNodes.set(w.key, node);
+        warnsEl.appendChild(node);
+      }
+    });
+  }
+
+  setInterval(function () {
+    if (!warnsEl) return;
+    warnsEl.querySelectorAll('[data-start]').forEach(function (el) {
+      el.textContent = countdownTekst(el.dataset.start);
+    });
+  }, 1000);
+
   function apply(payload, flash) {
+    renderWaarschuwingen(payload.waarschuwingen);
     renderCards(payload.devices);
     renderFilters(payload.devices);
     renderKpis(payload.aggregate);

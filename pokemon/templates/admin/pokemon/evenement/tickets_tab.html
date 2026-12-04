@@ -1,0 +1,7 @@
+{# Tickets-tab: eerst de bezoekersinstellingen van het evenement, dan de ticketkaarten. #}
+<div class="ev-status-sectie" data-top-tab="{{ inline_admin_formset.opts.verbose_name|slugify }}" x-show="activeTab == '{{ inline_admin_formset.opts.verbose_name|slugify }}'">
+  {% for fieldset in adminform %}
+    {% if "tickets" in fieldset.classes %}{% include "admin/pokemon/evenement/_elders_fieldset.html" %}{% endif %}
+  {% endfor %}
+</div>
+{% include "admin/edit_inline/stacked.html" %}

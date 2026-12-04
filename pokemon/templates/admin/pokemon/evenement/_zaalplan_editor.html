@@ -1,0 +1,98 @@
+{% load i18n l10n %}
+{# Zaalplan-editor; wijzigingen gaan meteen via de zaalplan-API (zaalplan-admin.js). #}
+{{ zaalplan_editor.grid|json_script:"zaalplan-data" }}
+<div class="zp-editor" data-zaalplan-editor>
+<p class="zaalplan-hint">{% trans "Kies eerst een actie, klik of sleep daarna over het rooster om tafels te plaatsen. Met 'Bewerken' pas je een tafelprijs, tekst (bv. 'Gang', 'Ingang') of het aantal tafels waarvoor een object meetelt aan." %}</p>
+
+<div class="zp-card">
+  <p class="zp-card-title">{% trans "Roosterinstellingen" %}</p>
+  <div class="zaalplan-toolbar">
+    <div class="zp-field">
+      <label for="rijen">{% trans "Rijen" %}</label>
+      <input type="number" id="rijen" min="1" max="40" value="{{ zaalplan_editor.zaalplan.rijen }}">
+    </div>
+    <div class="zp-field">
+      <label for="kolommen">{% trans "Kolommen" %}</label>
+      <input type="number" id="kolommen" min="1" max="40" value="{{ zaalplan_editor.zaalplan.kolommen }}">
+    </div>
+    <div class="zp-field">
+      <label for="standaard_prijs">{% trans "Standaard prijs per tafel (€)" %}</label>
+      <input type="number" id="standaard_prijs" min="0" step="0.01" value="{{ zaalplan_editor.zaalplan.standaard_prijs.amount|unlocalize }}">
+    </div>
+    <div class="zp-field zp-field-check">
+      <span class="zp-field-label">{% trans "Exclusief BTW" %}</span>
+      <label class="zp-check" for="prijs_excl_btw">
+        <input type="checkbox" id="prijs_excl_btw" {% if zaalplan_editor.zaalplan.prijs_excl_btw %}checked{% endif %}>
+        <span>{% trans "Prijs is excl. BTW" %}</span>
+      </label>
+    </div>
+    <div class="zp-field" id="btw_percentage_wrap">
+      <label for="btw_percentage">{% trans "BTW %" %}</label>
+      <input type="number" id="btw_percentage" min="0" max="100" step="0.01" value="{{ zaalplan_editor.zaalplan.btw_percentage|unlocalize }}">
+    </div>
+    <div class="zp-actions">
+      <button type="button" id="btn-opslaan" class="zp-btn">{% trans "Grootte/prijs opslaan" %}</button>
+      <button type="button" id="btn-genereer" class="zp-btn">{% trans "Rooster genereren" %}</button>
+    </div>
+  </div>
+</div>
+
+<div class="zp-card">
+  <p class="zp-card-title">{% trans "Actie" %}</p>
+  <div class="zaalplan-modes" id="zaalplan-modes">
+    <span class="zaalplan-mode-btn is-active" data-mode="tafel"><span class="swatch" style="background:var(--zp-cel-tafel)"></span>{% trans "Tafel plaatsen" %}</span>
+    <span class="zaalplan-mode-btn" data-mode="geblokkeerd"><span class="swatch" style="background:var(--zp-cel-blok)"></span>{% trans "Blokkeren" %}</span>
+    <span class="zaalplan-mode-btn" data-mode="leeg"><span class="swatch" style="background:var(--zp-cel-leeg)"></span>{% trans "Leeg maken" %}</span>
+    <span class="zaalplan-mode-btn" data-mode="reserveren"><span class="swatch" style="background:var(--zp-cel-bezet)"></span>{% trans "Reserveren" %}</span>
+    <span class="zaalplan-mode-btn" data-mode="samenvoegen"><i class="bi bi-bounding-box"></i>{% trans "Samenvoegen" %}</span>
+    <span class="zaalplan-mode-btn" data-mode="splitsen"><i class="bi bi-grid-3x3-gap"></i>{% trans "Splitsen" %}</span>
+    <span class="zaalplan-mode-btn" data-mode="bewerken"><span class="swatch" style="background:var(--zp-accent)"></span>{% trans "Bewerken (tekst/prijs)" %}</span>
+  </div>
+  <p class="zp-mode-hint" id="zp-mode-hint">{% trans "Klik of sleep om tafels te plaatsen. Rechtermuisklik maakt een vakje leeg." %}</p>
+  <div class="zaalplan-legend">
+    <span><i style="background:var(--zp-cel-leeg)"></i> {% trans "Leeg" %}</span>
+    <span><i style="background:var(--zp-cel-tafel)"></i> {% trans "Tafel" %}</span>
+    <span><i style="background:var(--zp-cel-blok)"></i> {% trans "Geblokkeerd (gang/geen plaats)" %}</span>
+    <span><i style="background:var(--zp-cel-bezet)"></i> {% trans "Gereserveerd / bezet" %}</span>
+    <span>&times;2 {% trans "Telt als meerdere tafels" %}</span>
+  </div>
+</div>
+
+<div class="zaalplan-grid-wrap">
+  <div id="zaalplan-grid" class="zaalplan-grid"
+       data-save-url="{% url 'admin:pokemon_zaalplan_save_cel' original.pk %}"
+       data-settings-url="{% url 'admin:pokemon_zaalplan_settings' original.pk %}"
+       data-generate-url="{% url 'admin:pokemon_zaalplan_generate' original.pk %}"
+       data-merge-url="{% url 'admin:pokemon_zaalplan_merge' original.pk %}"
+       data-split-url="{% url 'admin:pokemon_zaalplan_split' original.pk %}">
+  </div>
+  <div id="zaalplan-empty" class="zaalplan-empty hidden">{% trans "Geen rooster geladen. Klik op 'Rooster genereren'." %}</div>
+</div>
+
+<div id="cel-detail" class="zaalplan-cel-detail hidden">
+  <h3>{% trans "Cel bewerken" %}: <span id="cel-label"></span></h3>
+  <input type="hidden" id="cel-id">
+  <div style="margin-bottom: 1rem;">
+    <label for="cel-label-input">{% trans "Tekst / label (bv. Gang, Ingang, of tafelnummer)" %}</label>
+    <input type="text" id="cel-label-input">
+  </div>
+  <div style="margin-bottom: 1rem;" id="cel-prijs-wrap">
+    <label for="cel-prijs-input">{% trans "Prijs override (€, leeg = standaard)" %}</label>
+    <input type="number" id="cel-prijs-input" min="0" step="0.01">
+  </div>
+  <div style="margin-bottom: 1rem;" id="cel-borg-wrap">
+    <label for="cel-borg-input">{% trans "Niet-terugbetaalbare reservatie- en administratiekost (€, leeg = geen borg)" %}</label>
+    <input type="number" id="cel-borg-input" min="0" step="0.01">
+    <p class="zp-field-help">{% trans "Deel van de tafelprijs. Tip: vul de volle prijs in als de hele tafel niet-terugbetaalbaar is." %}</p>
+  </div>
+  <div style="margin-bottom: 1rem;" id="cel-telt-wrap">
+    <label for="cel-telt-input">{% trans "Telt als aantal tafels" %}</label>
+    <input type="number" id="cel-telt-input" min="1" step="1" value="1">
+    <p class="zp-field-help">{% trans "Hoeveel tafels dit object opgebruikt van het maximum per standhouder. Standaard 1, ook als het uit meerdere vakjes bestaat." %}</p>
+  </div>
+  <div class="zp-detail-actions">
+    <button type="button" id="btn-cel-opslaan" class="zp-btn zp-btn-primary">{% trans "Opslaan" %}</button>
+    <button type="button" id="btn-cel-annuleren" class="zp-btn">{% trans "Annuleren" %}</button>
+  </div>
+</div>
+</div>

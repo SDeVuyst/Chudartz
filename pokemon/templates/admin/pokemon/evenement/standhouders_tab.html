@@ -1,0 +1,73 @@
+{% load i18n %}
+{# Standhouders-tab: subtabs Algemeen en Tafels (velden van het evenementformulier), Zaalplan, Vragen en Voorvertoning. #}
+{% with slug=inline_admin_formset.opts.verbose_name|slugify %}
+<div class="inline-group" id="{{ inline_admin_formset.formset.prefix }}-group" data-top-tab="{{ slug }}" x-show="activeTab == '{{ slug }}'">
+  {{ inline_admin_formset.formset.management_form }}
+  {# Zelfde opbouw en klassen als unfold/helpers/fieldsets_tabs.html, zodat vinkjes en fout-tabs werken. #}
+  <div x-data="{openTab: null}">
+    <ul class="bg-gray-100 border border-transparent flex gap-10 mb-6 px-4 py-3 rounded-md text-gray-400 text-sm lg:-mx-4 dark:bg-white/[.02] dark:border dark:border-gray-800 dark:text-gray-300">
+      {# Volgorde gelijk aan de tab-wrappers hieronder: Algemeen, Tafels, Zaalplan, Vragen, Voorvertoning. #}
+      <li><a class="cursor-pointer font-semibold hover:text-gray-700 dark:hover:text-white" x-on:click="openTab = 'algemeen'" x-bind:class="openTab == 'algemeen' || openTab == null ? 'text-gray-700 dark:text-white' : ''">{% trans "Algemeen" %}</a></li>
+      <li><a class="cursor-pointer font-semibold hover:text-gray-700 dark:hover:text-white" x-on:click="openTab = 'tafels'" x-bind:class="openTab == 'tafels' ? 'text-gray-700 dark:text-white' : ''">{% trans "Tafels" %}</a></li>
+      {# Enkel zichtbaar bij "Met zaalplan" (evenement-admin.js). #}
+      <li data-subtab-zaalplan><a class="cursor-pointer font-semibold hover:text-gray-700 dark:hover:text-white" x-on:click="openTab = 'zaalplan'" x-bind:class="openTab == 'zaalplan' ? 'text-gray-700 dark:text-white' : ''">{% trans "Zaalplan" %}</a></li>
+      <li><a class="cursor-pointer font-semibold hover:text-gray-700 dark:hover:text-white" x-on:click="openTab = 'vragen'" x-bind:class="openTab == 'vragen' ? 'text-gray-700 dark:text-white' : ''">{% trans "Vragen" %}</a></li>
+      <li><a class="cursor-pointer font-semibold hover:text-gray-700 dark:hover:text-white" x-on:click="openTab = 'voorvertoning'; $nextTick(() => document.getElementById('sh-preview-refresh')?.click())" x-bind:class="openTab == 'voorvertoning' ? 'text-gray-700 dark:text-white' : ''">{% trans "Voorvertoning" %}</a></li>
+    </ul>
+
+    {% for fieldset in adminform %}
+      {% if "standhouders" in fieldset.classes %}
+        {% if "tafels" in fieldset.classes %}
+          <div class="tab-wrapper" x-show="openTab == 'tafels'">
+        {% else %}
+          <div class="tab-wrapper" x-show="openTab == 'algemeen' || openTab == null">
+        {% endif %}
+          {% include "admin/pokemon/evenement/_elders_fieldset.html" %}
+        </div>
+      {% endif %}
+    {% endfor %}
+
+    <div class="tab-wrapper ev-geen-status" x-show="openTab == 'zaalplan'">
+      {% if zaalplan_editor %}
+        {% include "admin/pokemon/evenement/_zaalplan_editor.html" %}
+      {% else %}
+        <p class="text-sm">{% trans "Sla het evenement eerst op; daarna kan je hier het zaalplan tekenen." %}</p>
+      {% endif %}
+    </div>
+
+    {% if standhouder_studio_boot %}{{ standhouder_studio_boot|json_script:"sh-studio-boot" }}{% endif %}
+    <div class="tab-wrapper ev-geen-status" x-show="openTab == 'vragen'">
+      {% if standhouder_studio_boot %}
+        <div class="sh-studio" id="standhouder-studio">
+          <div id="sh-toast" class="sh-toast" hidden></div>
+          <div class="sh-card__head">
+            <p class="sh-hint" style="margin: 0;">{% trans "Sleep om te herordenen. Vragen worden meteen opgeslagen; bekijk het resultaat in de subtab Voorvertoning." %}</p>
+            <button type="button" class="sh-btn sh-btn--primary" id="sh-vraag-add">{% trans "Vraag toevoegen" %}</button>
+          </div>
+          <div id="sh-vragen-list" class="sh-vragen-list"></div>
+        </div>
+      {% else %}
+        <p class="text-sm">{% trans "Sla het evenement eerst op; daarna kan je hier vragen toevoegen." %}</p>
+      {% endif %}
+    </div>
+
+    <div class="tab-wrapper ev-geen-status" x-show="openTab == 'voorvertoning'">
+      {% if standhouder_studio_boot %}
+        <div class="sh-studio">
+          <p class="sh-hint">{% trans "Zo ziet een standhouder het inschrijvingsformulier. De voorvertoning toont het evenement zoals het laatst bewaard is: sla het evenement op om gewijzigde teksten of prijzen te zien." %}</p>
+          <section class="sh-studio__preview">
+            <div class="sh-preview-toolbar">
+              <span class="sh-preview-label">{% trans "Live voorvertoning" %}</span>
+              <div id="sh-preview-steps" class="sh-preview-steps"></div>
+              <button type="button" class="sh-btn" id="sh-preview-refresh">{% trans "Vernieuwen" %}</button>
+            </div>
+            <iframe id="sh-preview-frame" class="sh-preview-frame" title="{% trans 'Voorvertoning standhouder' %}"></iframe>
+          </section>
+        </div>
+      {% else %}
+        <p class="text-sm">{% trans "Sla het evenement eerst op; daarna kan je hier het standhouderformulier voorvertonen." %}</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endwith %}

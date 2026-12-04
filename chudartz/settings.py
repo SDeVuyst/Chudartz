@@ -326,26 +326,7 @@ UNFOLD = {
             },
             
             {
-                "title": "Dartskampen",
-                "collapsible": True,
-                "separator": True,
-                "items": [
-                    {
-                        "title": _("Dartskampen"),
-                        "icon": "sports_kabaddi",
-                        "link": "/admin/darts/dartskamp/",
-                    },
-
-                    {
-                        "title": _("Deelnemers"),
-                        "icon": "group",
-                        "link": "/admin/darts/participant/",
-                    },
-                ],
-            },
-
-            {
-                "title": "Dartschool",
+                "title": "Darts",
                 "collapsible": True,
                 "separator": True,
                 "items": [
@@ -383,6 +364,19 @@ UNFOLD = {
                         "title": _("Beurtkaarten"),
                         "icon": "confirmation_number",
                         "link": "/admin/darts/beurtkaart/",
+                        "separator": True,
+                    },
+
+                    {
+                        "title": _("Dartskampen"),
+                        "icon": "sports_kabaddi",
+                        "link": "/admin/darts/dartskamp/",
+                    },
+
+                    {
+                        "title": _("Deelnemers"),
+                        "icon": "group",
+                        "link": "/admin/darts/participant/",
                     },
                 ]
             },
@@ -418,11 +412,6 @@ UNFOLD = {
                         "link": "/admin/pokemon/partner",
                     },
                     {
-                        "title": _("Aanbod-items"),
-                        "icon": "category",
-                        "link": "/admin/pokemon/aanboditem",
-                    },
-                    {
                         "title": _("Teamgroepen"),
                         "icon": "folder",
                         "link": "/admin/pokemon/teamgroep/",
@@ -441,11 +430,6 @@ UNFOLD = {
                         "title": _("Sfeerfoto's"),
                         "icon": "add_photo_alternate",
                         "link": "/admin/pokemon/indexfoto/",
-                    },
-                    {
-                        "title": _("Scanner"),
-                        "icon": "qr_code_scanner",
-                        "link": "https://chudartz-collectibles.com/pokemon/scanner/", #TODO reverse
                     },
                     {
                         "title": _("Gate monitor"),

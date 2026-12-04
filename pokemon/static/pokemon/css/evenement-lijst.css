@@ -1,0 +1,117 @@
+/* Kaartenoverzicht van evenementen in de admin (change_list). */
+.change-list {
+  --ev-surface: #ffffff;
+  --ev-border: rgb(229 231 235);
+  --ev-text: rgb(17 24 39);
+  --ev-muted: rgb(107 114 128);
+  --ev-soft: rgb(243 244 246);
+  --ev-accent: rgb(var(--color-primary-600));
+  --ev-blue: rgb(37 99 235);
+  --ev-green: rgb(22 163 74);
+  --ev-green-soft: rgb(220 252 231);
+  --ev-red: rgb(185 28 28);
+  --ev-red-soft: rgb(254 226 226);
+  --ev-shadow: rgb(15 23 42 / .08);
+}
+.dark .change-list {
+  --ev-surface: rgb(31 41 55 / .45);
+  --ev-border: rgb(55 65 81 / .8);
+  --ev-text: rgb(243 244 246);
+  --ev-muted: rgb(156 163 175);
+  --ev-soft: rgb(31 41 55);
+  --ev-accent: rgb(var(--color-primary-400));
+  --ev-blue: rgb(147 197 253);
+  --ev-green: rgb(134 239 172);
+  --ev-green-soft: rgb(34 197 94 / .18);
+  --ev-red: rgb(252 165 165);
+  --ev-red-soft: rgb(239 68 68 / .2);
+  --ev-shadow: rgb(0 0 0 / .45);
+}
+
+/* Datum op de foto */
+.ev-datum {
+  position: absolute; top: .75rem; left: .75rem; display: flex; flex-direction: column; align-items: center;
+  min-width: 3rem; padding: .3rem .5rem; border-radius: .5rem; background: rgba(255,255,255,.95);
+  color: #111827; font-size: .7rem; font-weight: 600; text-transform: uppercase; line-height: 1.1;
+  box-shadow: 0 2px 6px rgba(0,0,0,.2);
+}
+.ev-datum strong { font-size: 1.3rem; color: rgb(var(--color-primary-600)); }
+
+/* Rechtsboven op de foto: ster (uitgelicht) in dezelfde stijl als de datum, en "Verborgen" */
+.ev-ster {
+  display: inline-flex; align-items: center; justify-content: center; width: 2.1rem; height: 2.1rem;
+  border-radius: .5rem; background: rgba(255,255,255,.95); color: rgb(217 119 6); box-shadow: 0 2px 6px rgba(0,0,0,.2);
+}
+.ev-ster .material-symbols-outlined { font-size: 22px; }
+.ev-chips { position: absolute; top: .75rem; right: .75rem; display: flex; align-items: center; gap: .35rem; }
+.ev-chip {
+  display: inline-flex; align-items: center; gap: .25rem; padding: .25rem .55rem; border-radius: 999px;
+  background: rgb(17 24 39 / .72); color: #fff; font-size: .72rem; font-weight: 600;
+  backdrop-filter: blur(4px);
+}
+.ev-chip .material-symbols-outlined { font-size: 15px; }
+
+/* Status: gekleurd bolletje + tekst i.p.v. labels */
+.ev-status {
+  display: inline-flex; align-items: center; gap: .4rem;
+  font-size: .78rem; font-weight: 600; color: var(--ev-muted);
+}
+.ev-status::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; }
+.ev-status--komend { color: var(--ev-blue); }
+.ev-status--live { color: var(--ev-green); }
+.ev-status--live::before { box-shadow: 0 0 0 0 currentColor; animation: ev-puls 1.8s ease-out infinite; }
+@keyframes ev-puls { 70% { box-shadow: 0 0 0 .4rem transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+.ev-statusregel { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 1.6rem; }
+.ev-gate-link {
+  display: inline-flex; align-items: center; gap: .25rem; padding: .15rem .55rem; border-radius: 999px;
+  background: var(--ev-green-soft); color: var(--ev-green); font-size: .75rem; font-weight: 600; line-height: 1.2;
+}
+.ev-gate-link:hover { background: var(--ev-green); color: #fff; }
+.dark .ev-gate-link:hover { color: rgb(5 46 22); }
+.ev-gate-link .material-symbols-outlined { font-size: 16px; }
+.ev-meta { color: var(--ev-muted); font-size: .85rem; }
+
+/* Raster */
+.ev-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1.25rem; margin-bottom: 1.5rem; }
+.ev-kaart {
+  display: flex; flex-direction: column; border: 1px solid var(--ev-border); border-radius: .75rem;
+  overflow: hidden; background: var(--ev-surface); color: var(--ev-text);
+  box-shadow: 0 1px 2px var(--ev-shadow); transition: box-shadow .15s, transform .15s;
+}
+.ev-kaart:hover { box-shadow: 0 8px 24px var(--ev-shadow); transform: translateY(-2px); }
+.ev-kaart__beeld { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: var(--ev-soft); }
+.ev-kaart__beeld img { width: 100%; height: 100%; object-fit: cover; }
+.ev-kaart__body { display: flex; flex-direction: column; gap: .5rem; flex: 1; padding: 1rem; }
+/* Titel neemt altijd twee regels in (langer wordt afgekapt), zodat alles eronder op dezelfde hoogte staat. */
+.ev-kaart__titel {
+  font-size: 1.05rem; font-weight: 600; line-height: 1.3; min-height: calc(2 * 1.3em);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.ev-kaart__titel a:hover { color: var(--ev-accent); }
+
+/* Verkochte tickets: één regel, geen balk */
+.ev-tickets {
+  display: flex; align-items: center; gap: .4rem; margin-top: .25rem; padding: .45rem .6rem;
+  border-radius: .5rem; background: var(--ev-soft); color: var(--ev-muted); font-size: .82rem;
+}
+.ev-tickets .material-symbols-outlined { font-size: 18px; }
+.ev-tickets strong { color: var(--ev-text); font-weight: 700; }
+.ev-tickets__vol {
+  margin-left: auto; padding: .1rem .45rem; border-radius: .25rem;
+  background: var(--ev-red-soft); color: var(--ev-red); font-size: .7rem; font-weight: 700; text-transform: uppercase;
+}
+
+.ev-kaart__acties {
+  display: flex; justify-content: space-between; margin-top: auto; padding-top: .75rem;
+  border-top: 1px solid var(--ev-border); font-size: .85rem; font-weight: 500;
+}
+.ev-kaart__acties a { display: inline-flex; align-items: center; gap: .2rem; color: var(--ev-accent); }
+.ev-kaart__acties a:hover { text-decoration: underline; }
+
+.ev-leeg { padding: 3rem 1rem; text-align: center; color: var(--ev-muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ev-kaart { transition: none; }
+  .ev-status--live::before { animation: none; }
+}

@@ -1,0 +1,64 @@
+{% load i18n %}
+{# Buiten het admin-formulier gerenderd: een <form> mag niet genest worden. #}
+<div class="sh-studio">
+<dialog id="sh-vraag-dialog" class="sh-dialog">
+  <form id="sh-vraag-form" action="#">
+    <h3 id="sh-vraag-dialog-title">{% trans "Vraag bewerken" %}</h3>
+    <input type="hidden" id="sh-vraag-id">
+    <div class="sh-field">
+      <label class="sh-label" for="sh-vraag-tekst">{% trans "Vraag" %}</label>
+      <input type="text" id="sh-vraag-tekst" class="sh-input" required maxlength="200">
+    </div>
+    <div class="sh-field">
+      <label class="sh-label" for="sh-vraag-type">{% trans "Type" %}</label>
+      <select id="sh-vraag-type" class="sh-input"></select>
+    </div>
+    <div class="sh-field" id="sh-field-opties-text">
+      <label class="sh-label" for="sh-vraag-opties">{% trans "Opties (één per regel, voor keuzelijst)" %}</label>
+      <textarea id="sh-vraag-opties" class="sh-input" rows="3"></textarea>
+    </div>
+    <div class="sh-field" id="sh-field-opties-multi" hidden>
+      <label class="sh-label">{% trans "Opties (meervoudige keuze)" %}</label>
+      <div id="sh-opties-builder" class="sh-opties-builder"></div>
+      <button type="button" class="sh-btn sh-btn--ghost" id="sh-optie-add">{% trans "Optie toevoegen" %}</button>
+    </div>
+    <label class="sh-check"><input type="checkbox" id="sh-vraag-verplicht"> {% trans "Verplicht" %}</label>
+    <div class="sh-row" id="sh-field-selecties" hidden>
+      <div class="sh-field">
+        <label class="sh-label" for="sh-vraag-min-sel">{% trans "Min. selecties" %}</label>
+        <input type="number" min="0" id="sh-vraag-min-sel" class="sh-input">
+      </div>
+      <div class="sh-field">
+        <label class="sh-label" for="sh-vraag-max-sel">{% trans "Max. selecties" %}</label>
+        <input type="number" min="1" id="sh-vraag-max-sel" class="sh-input">
+      </div>
+    </div>
+    <div class="sh-row">
+      <div class="sh-field" id="sh-field-toeslag">
+        <label class="sh-label" for="sh-vraag-toeslag">{% trans "Toeslag (€)" %}</label>
+        <input type="number" step="0.01" id="sh-vraag-toeslag" class="sh-input">
+      </div>
+      <div class="sh-field">
+        <label class="sh-label" for="sh-vraag-btw">{% trans "BTW %" %}</label>
+        <input type="number" step="0.01" id="sh-vraag-btw" class="sh-input" value="21">
+      </div>
+    </div>
+    <label class="sh-check"><input type="checkbox" id="sh-vraag-excl-btw"> {% trans "Toeslag exclusief BTW" %}</label>
+    <label class="sh-check"><input type="checkbox" id="sh-vraag-borg"> {% trans "Niet-terugbetaalbare reservatiekost" %}</label>
+    <div class="sh-row">
+      <div class="sh-field">
+        <label class="sh-label" for="sh-vraag-min">{% trans "Min. tafels" %}</label>
+        <input type="number" min="1" id="sh-vraag-min" class="sh-input">
+      </div>
+      <div class="sh-field">
+        <label class="sh-label" for="sh-vraag-max">{% trans "Max. tafels" %}</label>
+        <input type="number" min="1" id="sh-vraag-max" class="sh-input">
+      </div>
+    </div>
+    <div class="sh-dialog__actions">
+      <button type="button" class="sh-btn" id="sh-vraag-cancel">{% trans "Annuleren" %}</button>
+      <button type="submit" class="sh-btn sh-btn--primary">{% trans "Opslaan" %}</button>
+    </div>
+  </form>
+</dialog>
+</div>

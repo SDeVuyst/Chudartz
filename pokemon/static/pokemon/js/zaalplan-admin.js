@@ -1,4 +1,5 @@
-(function () {
+// Zaalplan-editor in de Standhouders-tab (subtab Zaalplan) van de evenement-admin.
+document.addEventListener('DOMContentLoaded', function () {
   const gridEl = document.getElementById('zaalplan-grid');
   const emptyEl = document.getElementById('zaalplan-empty');
   if (!gridEl) return;
@@ -8,7 +9,13 @@
   const generateUrl = gridEl.dataset.generateUrl;
   const mergeUrl = gridEl.dataset.mergeUrl;
   const splitUrl = gridEl.dataset.splitUrl;
-  let gridData = window.ZAALPLAN_DATA || { rijen: 0, kolommen: 0, cellen: [] };
+  const dataEl = document.getElementById('zaalplan-data');
+  let gridData = (dataEl && JSON.parse(dataEl.textContent)) || { rijen: 0, kolommen: 0, cellen: [] };
+
+  // De editor staat binnen het evenementformulier: Enter in een veld mag dat formulier niet versturen.
+  gridEl.closest('[data-zaalplan-editor]')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault();
+  });
 
   let currentMode = 'tafel';
   let isPainting = false;
@@ -30,7 +37,7 @@
   };
 
   function getCsrf() {
-    const input = document.querySelector('#csrf-form input[name=csrfmiddlewaretoken]');
+    const input = document.querySelector('input[name=csrfmiddlewaretoken]');
     if (input) return input.value;
     const match = document.cookie.match(/csrftoken=([^;]+)/);
     return match ? match[1] : '';
@@ -193,6 +200,8 @@
   }
 
   function renderGrid() {
+    // De samenvatting in de Tafels-subtab luistert hiernaar (evenement-admin.js).
+    document.dispatchEvent(new CustomEvent('zaalplan:gewijzigd', { detail: gridData }));
     const size = cellSize();
     gridEl.style.gridTemplateColumns = `repeat(${gridData.kolommen}, ${size}px)`;
     gridEl.style.gridAutoRows = `${size}px`;
@@ -489,4 +498,4 @@
   if (document.fonts && document.fonts.ready) {
     document.fonts.ready.then(meetLabels);
   }
-})();
+});

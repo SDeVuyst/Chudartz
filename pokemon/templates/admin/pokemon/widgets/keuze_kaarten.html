@@ -1,0 +1,13 @@
+{# Twee panelen naast elkaar; evenement-admin.js verplaatst de velden van elke keuze naar data-keuze-body. #}
+<div class="ev-keuze" role="radiogroup">
+  {% for group, options, index in widget.optgroups %}{% for option in options %}
+  <div class="ev-keuze__paneel" data-keuze="{{ option.value|stringformat:'s' }}">
+    <label class="ev-keuze__kop" for="{{ option.attrs.id }}">
+      <input type="radio" name="{{ option.name }}" value="{{ option.value|stringformat:'s' }}"{% include "django/forms/widgets/attrs.html" with widget=option %}>
+      <span class="ev-keuze__titel">{{ option.label }}</span>
+      <span class="ev-keuze__uitleg">{{ option.uitleg }}</span>
+    </label>
+    <div class="ev-keuze__body" data-keuze-body></div>
+  </div>
+  {% endfor %}{% endfor %}
+</div>

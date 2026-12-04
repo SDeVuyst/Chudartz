@@ -1,0 +1,81 @@
+/* Aanbod-editor in de evenement-admin; volgt de grijstinten en primaire kleur van Unfold. */
+.aanbod-editor {
+  --ae-border: #e5e7eb;
+  --ae-text: #374151;
+  --ae-strong: #111827;
+  --ae-muted: #6b7280;
+  --ae-hover: #f9fafb;
+  --ae-icon-bg: #f3f4f6;
+  --ae-accent: rgb(var(--color-primary-600, 174 15 23));
+  width: 100%;
+  color: var(--ae-text);
+  font-size: .875rem;
+}
+.dark .aanbod-editor {
+  --ae-border: #1f2937;
+  --ae-text: #d1d5db;
+  --ae-strong: #f3f4f6;
+  --ae-muted: #9ca3af;
+  --ae-hover: rgb(255 255 255 / .02);
+  --ae-icon-bg: #1f2937;
+}
+.form-row.field-aanbod_volgorde .flex.group { max-width: none; }
+.aanbod-editor .ae-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+@media (max-width: 960px) { .aanbod-editor .ae-grid { grid-template-columns: 1fr; } }
+
+.aanbod-editor .ae-card { border: 1px solid var(--ae-border); border-radius: .375rem; overflow: hidden; }
+.aanbod-editor .ae-card__head {
+  display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+  padding: .625rem .75rem; border-bottom: 1px solid var(--ae-border); background: var(--ae-hover);
+}
+.aanbod-editor .ae-card__title { margin: 0; font-weight: 600; color: var(--ae-strong); }
+.aanbod-editor .ae-card__count { color: var(--ae-muted); font-weight: 400; margin-left: .25rem; }
+.aanbod-editor .ae-link { color: var(--ae-accent); font-weight: 500; text-decoration: none; }
+.aanbod-editor .ae-link:hover { text-decoration: underline; }
+
+.aanbod-editor .ae-list { display: flex; flex-direction: column; }
+.aanbod-editor .ae-item {
+  display: flex; align-items: center; gap: .75rem; padding: .5rem .75rem;
+  border-bottom: 1px solid var(--ae-border); background: transparent;
+}
+.aanbod-editor .ae-item:last-child { border-bottom: 0; }
+.aanbod-editor [data-catalogus] .ae-item { cursor: pointer; user-select: none; }
+.aanbod-editor [data-catalogus] .ae-item:hover { background: var(--ae-hover); }
+.aanbod-editor .ae-item:focus-visible { outline: 2px solid var(--ae-accent); outline-offset: -2px; }
+
+.aanbod-editor .ae-check {
+  width: 1rem; height: 1rem; flex-shrink: 0; border-radius: .25rem;
+  border: 1px solid #9ca3af; display: inline-flex; align-items: center; justify-content: center;
+  color: #fff; font-size: .7rem; line-height: 1;
+}
+.aanbod-editor .is-selected .ae-check { background: var(--ae-accent); border-color: var(--ae-accent); }
+.aanbod-editor .is-selected .ae-check::after { content: "✓"; }
+
+.aanbod-editor .ae-item__icon {
+  width: 2rem; height: 2rem; flex-shrink: 0; border-radius: .375rem; object-fit: contain;
+  background: var(--ae-icon-bg);
+}
+.aanbod-editor .ae-item__icon--fallback {
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--ae-muted); font-weight: 600; text-transform: uppercase;
+}
+.aanbod-editor .ae-item__name { flex: 1; min-width: 0; color: var(--ae-strong); }
+.aanbod-editor .ae-item__edit,
+.aanbod-editor .ae-item__remove {
+  display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem;
+  border-radius: .375rem; border: 0; background: none; color: var(--ae-muted); cursor: pointer; text-decoration: none;
+}
+.aanbod-editor .ae-item__edit { opacity: 0; }
+.aanbod-editor .ae-item:hover .ae-item__edit,
+.aanbod-editor .ae-item__edit:focus-visible { opacity: 1; }
+.aanbod-editor .ae-item__edit:hover,
+.aanbod-editor .ae-item__remove:hover { color: var(--ae-accent); background: var(--ae-icon-bg); }
+.aanbod-editor .ae-item__edit svg { width: .95rem; height: .95rem; }
+.aanbod-editor .ae-item__remove { font-size: 1.15rem; }
+
+.aanbod-editor .ae-item__handle { color: var(--ae-muted); cursor: grab; }
+.aanbod-editor .ae-nr { width: 1.25rem; text-align: right; color: var(--ae-muted); font-variant-numeric: tabular-nums; }
+.aanbod-editor .sortable-ghost { opacity: .4; }
+
+.aanbod-editor .ae-empty { margin: .75rem; padding: 1.25rem; text-align: center; color: var(--ae-muted); border: 1px dashed var(--ae-border); border-radius: .375rem; }
+@media (hover: none) { .aanbod-editor .ae-item__edit { opacity: 1; } }
